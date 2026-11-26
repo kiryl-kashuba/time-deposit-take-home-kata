@@ -1,0 +1,312 @@
+# Time Deposits — Java solution
+
+Spring Boot 3.5 service (Java 17) for the XA Bank time deposit kata: two REST endpoints,
+PostgreSQL with Flyway, a contract-first OpenAPI API, and the legacy interest calculator
+refactored into pluggable policies **without changing a single booked cent**.
+
+- [Prerequisites](#prerequisites)
+- [Run it](#run-it)
+- [Trigger the endpoints from Swagger UI](#trigger-the-endpoints-from-swagger-ui)
+- [Tests](#tests)
+- [Architecture](#architecture)
+- [Design decisions](#design-decisions)
+- [Assumptions](#assumptions)
+- [Scalability](#scalability)
+- [Known limitations and next steps](#known-limitations-and-next-steps)
+
+## Prerequisites
+
+- JDK 17 or newer (`java -version`). Maven is not needed: the Maven wrapper is included.
+- Docker with Compose v2, running. It provides PostgreSQL for local runs and for the Testcontainers tests.
+- Free port 5432 (PostgreSQL) and 8080 (the service).
+
+## Run it
+
+All commands run from this `java/` directory.
+
+1. Start PostgreSQL:
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. Start the service with the `local` profile, which also loads seven sample deposits and three withdrawals:
+
+   ```bash
+   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+   ```
+
+   On Windows PowerShell:
+
+   ```powershell
+   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+   ```
+
+3. Stop it with `Ctrl+C`, then remove the database:
+
+   ```bash
+   docker compose down -v
+   ```
+
+Without the `local` profile the schema is created empty. Connection settings can be overridden
+with `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. The chunk size is `time-deposits.chunk-size`
+(default 1000, allowed 1..10,000).
+
+## Trigger the endpoints from Swagger UI
+
+Swagger UI: **http://localhost:8080/swagger-ui/index.html**
+
+It displays the hand-written contract `src/main/resources/openapi/time-deposits.yaml`
+(also served raw at http://localhost:8080/openapi/time-deposits.yaml).
+
+1. Open the Swagger UI URL above. The **time-deposits** section lists exactly two operations.
+2. Read the current state: expand **GET /time-deposits**, click **Try it out**, then **Execute**.
+   The response is `200` with every deposit and its withdrawals. With the sample data,
+   deposit 1 (`basic`, 45 days) has balance `1234567.00`.
+3. Run the monthly interest posting: expand **POST /time-deposits/balance-updates**,
+   click **Try it out**, then **Execute**. The response is `204 No Content`.
+4. Execute **GET /time-deposits** again. Deposit 1 is now `1235595.81` (1% a year / 12, rounded to cents),
+   deposit 3 (`student`, 200 days) `5012.50`, deposit 6 (`premium`, 90 days) `20083.33`.
+   Deposit 2 (30 days), 4 (student after a year), 5 (premium at 45 days) and 7 (unknown plan) are unchanged.
+5. Executing the POST again credits another month (see [Assumptions](#assumptions)).
+
+The same with curl:
+
+```bash
+curl -s http://localhost:8080/time-deposits
+```
+
+```bash
+curl -i -X POST http://localhost:8080/time-deposits/balance-updates
+```
+
+Response shape of `GET /time-deposits`:
+
+```json
+[
+  {
+    "id": 1,
+    "planType": "basic",
+    "balance": 1234567.00,
+    "days": 45,
+    "withdrawals": [
+      { "id": 1, "amount": 500.00, "date": "2024-03-15" }
+    ]
+  }
+]
+```
+
+## Tests
+
+```bash
+./mvnw clean verify
+```
+
+Runs unit tests (Surefire), integration tests against PostgreSQL in Testcontainers (Failsafe, `*IT`),
+ArchUnit, and JaCoCo with a 95% line and branch floor (currently ~99% lines, 100% branches;
+report at `target/site/jacoco/index.html`). Docker must be running.
+
+| Test | What it proves |
+|---|---|
+| `TimeDepositCalculatorTest` | Characterization of the booked behaviour: days 30/31, 45/46, 365/366 for each plan, unknown and case-mismatched plans, zero balance, HALF_UP on the exact binary value (18.00 basic books 0.01, not 0.02), non-cent double sums, in-place mutation. Written before the refactoring. |
+| `TimeDepositCalculatorGoldenMasterTest` | Production calculator vs `LegacyTimeDepositCalculator` (verbatim copy of the original, test-only oracle): all plans plus unknown ones, days 0..800, fixed and seeded balances, three consecutive runs, and every cent from 0.00 to 2,000.00. Exact bit equality. |
+| `InterestPolicyExtensionTest` | A new plan is one class plus one registration; duplicate plan types are rejected. |
+| `UpdateAllBalancesServiceTest`, `GetAllTimeDepositsServiceTest` | Chunking and paging logic with in-memory fakes of the ports. |
+| `PersistenceAdapterIT` | Real schema: keyset chunks over 2,503 rows (1000/1000/503), one batch statement per chunk, cent rounding on write, two queries per GET page (no N+1), the advisory lock blocks a second transaction until the first ends. |
+| `TimeDepositApiIT` | Whole app over HTTP: responses validated against the OpenAPI contract, exact JSON shape, two fraction digits on the wire, update-then-get values, two POSTs credit twice, exactly two endpoints, Swagger UI shows the contract. |
+| `BalanceUpdateConcurrencyIT` | Two simultaneous POSTs give exactly the same balances as two sequential POSTs. |
+| `BalanceUpdateAtomicityIT` | A failure in the third chunk leaves every balance unchanged. |
+| `ConsistentSnapshotIT` | A posting committed between two GET pages is not visible in that GET. |
+| `ArchitectureTest` | Dependencies point inward (see below). |
+
+Every safety test was checked to fail when the guarantee it protects is removed: rounding
+"fixed" to `BigDecimal.valueOf`, advisory lock removed, `@Transactional` removed,
+`REPEATABLE READ` removed, a Spring annotation added to the domain.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    client([HTTP client / Swagger UI])
+
+    subgraph web["adapter.in.web"]
+        api["TimeDepositsApi<br/>(generated from time-deposits.yaml)"]
+        ctrl[TimeDepositController]
+    end
+
+    subgraph app["application"]
+        inports["port.in<br/>UpdateAllBalancesUseCase<br/>GetAllTimeDepositsUseCase"]
+        services["service<br/>UpdateAllBalancesService<br/>GetAllTimeDepositsService"]
+        outports["port.out<br/>TimeDepositRepository<br/>TimeDepositReadRepository"]
+        readmodel["readmodel<br/>TimeDepositView, WithdrawalView"]
+    end
+
+    subgraph domain["domain: org.ikigaidigital"]
+        calc[TimeDepositCalculator]
+        registry[InterestPolicyRegistry]
+        policies["Basic / Student / Premium<br/>InterestPolicy"]
+        minterm[MinimumTermInterestPolicy]
+        td[TimeDeposit]
+    end
+
+    subgraph persistence["adapter.out.persistence"]
+        jdbc["JdbcTimeDepositRepository<br/>JdbcTimeDepositReadRepository"]
+    end
+
+    db[(PostgreSQL<br/>time_deposits, withdrawals)]
+    boot["bootstrap<br/>TimeDepositApplication<br/>ApplicationConfiguration"]
+
+    client --> ctrl
+    ctrl -. implements .-> api
+    ctrl --> inports
+    services -. implements .-> inports
+    services --> outports
+    services --> calc
+    calc --> registry --> minterm --> policies
+    jdbc -. implements .-> outports
+    jdbc --> db
+    boot -. wires .-> services
+```
+
+Enforced by `ArchitectureTest`:
+
+- **Domain** = the exact package `org.ikigaidigital` (`TimeDeposit` and `TimeDepositCalculator`
+  cannot move without a breaking change, so the policies live next to them). JDK only.
+- **Application** depends only on the domain, the JDK and `@Transactional`.
+  The use case owns the unit of work, so transaction demarcation is an application concern.
+- **Adapters** never depend on each other or on services, only on ports.
+- **Bootstrap** wires everything; nothing depends on it.
+
+## Design decisions
+
+**Interest policies (Strategy + registry).** Each plan is an `InterestPolicy` that returns the
+unrounded monthly interest in the legacy `double` arithmetic. `InterestPolicyRegistry` maps plan
+type to policy; unknown types earn nothing. `DefaultInterestPolicies` is the single place where
+plans are registered. The 30-day minimum term is one decorator, `MinimumTermInterestPolicy`,
+applied to the existing plans at registration, because the README limits it to "existing plans".
+`new TimeDepositCalculator()` uses the defaults; a second constructor takes any registry, and Spring
+wires the same default set. Rounding and crediting stay in the calculator, exactly as before.
+
+Adding a plan, e.g. "vip: 7% only after 60 days":
+
+```java
+public final class VipInterestPolicy implements InterestPolicy {
+    public String planType() { return "vip"; }
+    public double monthlyInterest(TimeDeposit deposit) {
+        return deposit.getDays() > 60 ? InterestPolicy.monthlyShareOfAnnualRate(deposit.getBalance(), 0.07) : 0;
+    }
+}
+```
+
+plus `new VipInterestPolicy()` in `DefaultInterestPolicies`. The calculator does not change.
+
+**Booked arithmetic kept bit-for-bit.** `new BigDecimal(double)` rounds the exact binary value,
+so e.g. a basic deposit of 18.00 books 0.01 although the decimal interest is 0.015. This is what
+the bank has been booking; changing it is a business decision, not a refactoring.
+
+**Money.** `DECIMAL(19,2)` columns and `BigDecimal` in the API (`type: number` in OpenAPI,
+generated as `BigDecimal`, serialized with plain digits). The domain stays `Double`; the persistence
+adapter converts at the boundary (`Money`): `BigDecimal.valueOf(double).setScale(2, HALF_UP)`,
+because the double sum is not always a whole cent (6.02 + 0.01 = 6.029999999999999).
+
+**Posting = one transaction + one advisory lock.** `UpdateAllBalancesService` runs in one
+transaction (atomic: all deposits or none) and first takes `pg_advisory_xact_lock`. A second run
+waits, then reads the committed results of the first, so concurrent runs equal sequential runs.
+Alternatives considered: `SERIALIZABLE` (correct, but forces retry logic for a long transaction),
+`LOCK TABLE` (also blocks unrelated writers), row locks only (taken chunk by chunk, so two runs could
+interleave). The advisory lock is the simplest mechanism that serializes whole runs, and PostgreSQL
+releases it on commit or rollback. Chunk reads also use `FOR UPDATE`: those rows are updated in the
+same transaction anyway, and it prevents overwriting any other writer of a balance.
+
+**Consistent reads.** `GET` runs in a read-only `REPEATABLE READ` transaction, so all its pages see
+one snapshot: a posting is visible completely or not at all.
+
+**Spring JDBC instead of JPA.** The workload is keyset reads and batch updates over potentially
+millions of rows. `NamedParameterJdbcTemplate` gives explicit SQL, explicit batching and no
+persistence context (no dirty checking, no first-level cache growth).
+
+**Contract first.** `time-deposits.yaml` is the source of truth; `openapi-generator-maven-plugin`
+generates an interface-only API (`interfaceOnly`) and DTOs; `TimeDepositController` implements it.
+Swagger UI is configured to show that file, not a document reverse-engineered from code. springdoc
+still serves its generated document at `/v3/api-docs`, which Swagger UI needs for its configuration;
+it is documentation, not a business endpoint.
+
+**POST for the update.** The command is not idempotent (each call is a new interest run), so `PUT`
+would be wrong. It is modelled as creating a "balance update": `POST /time-deposits/balance-updates`,
+`204 No Content`.
+
+**Schema naming.** PostgreSQL snake_case: `timeDeposits` → `time_deposits`, `planType` →
+`plan_type`, `timeDepositId` → `time_deposit_id`. Unquoted camelCase would be folded to lowercase
+anyway, and quoted identifiers are error-prone. The JSON keeps the README's camelCase names.
+
+**Sample data** is a repeatable Flyway migration in `db/sample`, added to the Flyway locations only
+by the `local` profile. Base migrations never contain data.
+
+## Assumptions
+
+Each one also appears as a comment where it matters in the code.
+
+1. **The code is the specification** where it is more precise than the README: rates are annual and
+   credited monthly (annual rate / 12); interest starts on day 31 (`days > 30`); premium starts on
+   day 46 (`days > 45`); student stops from day 366 (`days < 366`).
+2. **A year is 365 days** for the student rule. No leap-year handling.
+3. **The legacy double arithmetic and rounding are the booked behaviour** and are reproduced exactly.
+4. **Each POST is a new interest run**: calling it twice credits interest twice (see next steps for
+   idempotency).
+5. **`days` is supplied data.** The posting does not age deposits, because the legacy calculator does
+   not and the README does not ask for it.
+6. **Withdrawals are informational**: returned by GET, not used by any current interest rule.
+7. **Unknown plan types earn nothing and keep their balance.** Matching is case-sensitive
+   (`"Basic"` is unknown), as in the legacy code.
+8. **The 30-day minimum term applies to the three existing plans.** A future plan may opt out.
+9. **The posting must be atomic and concurrent postings must be serialized**, because it is a
+   financial posting.
+10. **Money has two fraction digits** (`DECIMAL(19,2)`); stored balances are rounded HALF_UP to cents.
+11. **|balance| stays below 9 × 10¹³.** Above that the legacy `double` domain cannot represent every
+    cent; the schema rejects such balances rather than silently changing them.
+12. **GET returns one JSON array** of all deposits, as the README schema implies (no pagination).
+13. **Database names are snake_case** (mapping above).
+14. **Invalid input is not handled** (out of scope). `NOT NULL` columns keep null plan types and
+    balances out of the database.
+
+## Scalability
+
+**Extensibility**
+
+- New plan: one class plus one registration line; calculator, services and adapters untouched.
+- Cross-cutting rules are decorators (the minimum term is one); they compose with any plan.
+- Policies receive the whole `TimeDeposit`, so tiered rates or rate tables need no contract change.
+- A withdrawal-aware rule would extend the policy input from `TimeDeposit` to a small context
+  (deposit plus its withdrawals); the read side already loads withdrawals in batches, and the legacy
+  `updateBalance(List<TimeDeposit>)` would remain as an adapter over it. Not built: no rule needs it yet.
+
+**Runtime**
+
+- The posting never loads the table: keyset pagination on the primary key (`id > :lastId ORDER BY id
+  LIMIT :chunk`), `updateBalance` per chunk, one JDBC batch `UPDATE` per chunk. Memory is bounded by
+  the chunk size, not by the row count. Keyset pagination stays fast at any depth, unlike `OFFSET`.
+- GET uses exactly two queries per page (deposits, then `withdrawals WHERE time_deposit_id IN (...)`),
+  backed by `idx_withdrawals_time_deposit_id`. No N+1.
+- Trade-off: atomicity means one transaction for the whole posting. With millions of rows it holds row
+  locks and produces WAL until commit; that is the price of "all or nothing" and is acceptable for a
+  monthly batch. A production design with partitioned, resumable runs is described below.
+
+## Known limitations and next steps
+
+- **Precision (follow-up, not a change).** `double` arithmetic and rounding of the binary value are not
+  what a bank would design today. Migration path: introduce a `BigDecimal` domain behind *versioned*
+  interest policies (e.g. `v1` = legacy double behaviour, `v2` = decimal arithmetic with explicit
+  rounding), choose the version per accrual period, run `v2` in shadow mode and reconcile the
+  differences, then switch at a period boundary with business sign-off and record the policy version
+  on every posting.
+- **Idempotency (follow-up).** Production answer: an interest-run ledger keyed by accrual period, e.g.
+  `interest_runs(accrual_period PRIMARY KEY, status, started_at, completed_at)` plus
+  `interest_postings(run_id, time_deposit_id, amount, UNIQUE (run_id, time_deposit_id))`, and an
+  `Idempotency-Key` on the command. A repeated request for the same period returns the original result
+  instead of crediting again. This also gives an audit trail and makes partitioned, resumable runs
+  possible (each chunk commits its postings; the run completes when all deposits are posted).
+- **GET returns everything at once.** For very large portfolios, stream the array
+  (`StreamingResponseBody` over the keyset pages) or add cursor pagination to the contract.
+- **`days` is static.** A real system would derive it from an opening date and a value date.
+- Not in scope: authentication, input validation, observability (metrics on run duration and row
+  counts), and a scheduler for the monthly run.
