@@ -163,6 +163,11 @@ class TimeDepositApiIT extends ApiTestSupport {
                 .isEqualTo(HttpStatus.OK);
         assertThat(http.get().uri("/v3/api-docs/swagger-config").retrieve().body(String.class))
                 .contains("\"url\":\"/openapi/time-deposits.yaml\"");
+        assertThat(http.get().uri("/v3/api-docs").retrieve().body(String.class))
+                .as("springdoc's document is the hand-written contract, not one derived from the code")
+                .contains("\"operationId\":\"getAllTimeDeposits\"", "\"operationId\":\"updateAllBalances\"",
+                        "\"$ref\":\"#/components/schemas/TimeDepositList\"")
+                .doesNotContain("TimeDepositJsonArray");
         assertThat(http.get().uri("/openapi/time-deposits.yaml").retrieve().body(String.class))
                 .contains("operationId: getAllTimeDeposits", "operationId: updateAllBalances");
     }

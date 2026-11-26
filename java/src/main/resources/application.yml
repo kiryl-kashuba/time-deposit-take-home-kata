@@ -16,6 +16,8 @@ springdoc:
   swagger-ui:
     # show the hand-written contract, not a document generated from the controller
     url: /openapi/time-deposits.yaml
+  # /v3/api-docs serves the same contract (OpenApiContractWebConfig), not one derived from the code
+  packages-to-exclude: org.ikigaidigital
 
 time-deposits:
   chunk-size: 1000

@@ -8,6 +8,8 @@ import org.ikigaidigital.adapter.in.web.api.model.TimeDepositDto;
 import org.ikigaidigital.adapter.in.web.api.model.WithdrawalDto;
 import org.ikigaidigital.application.port.in.GetAllTimeDepositsUseCase;
 import org.ikigaidigital.application.readmodel.TimeDepositView;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -17,10 +19,18 @@ import java.io.UncheckedIOException;
  * with the generator's schemaMappings), written to the response while it is being read, one page at a
  * time. Memory stays bounded by one page, whatever the size of the portfolio.
  * <p>
- * Trade-off: the 200 status is sent before the last page is read, so a database failure in the middle
- * of the stream truncates the body (invalid JSON for the client) instead of becoming a 500.
+ * Trade-offs, accepted because the README schema asks for one array:
+ * <ul>
+ *   <li>The 200 status is sent before the last page is read, so a database failure in the middle of the
+ *   stream truncates the body (invalid JSON for the client) instead of becoming a 500.</li>
+ *   <li>The read transaction, and its database connection, stay open while the client downloads. Slow
+ *   or stalled clients can pin the whole connection pool, so the posting waits for a connection and
+ *   fails, and the long-lived snapshot delays vacuum. Mitigations are listed in java/README.md.</li>
+ * </ul>
  */
 public final class TimeDepositJsonArray implements JsonSerializable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(TimeDepositJsonArray.class);
 
     private final GetAllTimeDepositsUseCase timeDeposits;
 
@@ -35,6 +45,11 @@ public final class TimeDepositJsonArray implements JsonSerializable {
             timeDeposits.forEachTimeDeposit(view -> write(toDto(view), generator, serializers));
         } catch (UncheckedIOException e) {
             throw e.getCause();
+        } catch (RuntimeException e) {
+            // Spring reports serialization failures only at WARN; a database failure on the read path
+            // must reach ERROR-level alerting. No balances or other customer data are logged.
+            LOG.error("GET /time-deposits failed while streaming the response", e);
+            throw e;
         }
         generator.writeEndArray();
     }
