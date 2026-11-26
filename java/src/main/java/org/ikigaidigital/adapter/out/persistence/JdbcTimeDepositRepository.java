@@ -19,12 +19,12 @@ import java.util.List;
 class JdbcTimeDepositRepository implements TimeDepositRepository {
 
     /**
-     * Application-wide key of the advisory lock that serializes balance updates. A
-     * transaction-scoped advisory lock serializes runs without locking millions of rows
-     * (SELECT ... FOR UPDATE) or blocking unrelated writers (LOCK TABLE), and PostgreSQL
-     * releases it automatically on commit or rollback.
+     * Application-wide key of the advisory lock that serializes balance updates. Row locks alone
+     * cannot do that: they are taken chunk by chunk, so two runs could interleave across chunks.
+     * One transaction-scoped advisory lock serializes whole runs, does not block unrelated writers
+     * (as LOCK TABLE would), and PostgreSQL releases it automatically on commit or rollback.
      */
-    static final long BALANCE_UPDATE_LOCK_KEY = 4_216_001L;
+    private static final long BALANCE_UPDATE_LOCK_KEY = 4_216_001L;
 
     private static final RowMapper<TimeDeposit> TIME_DEPOSIT = (rs, rowNum) -> new TimeDeposit(
             rs.getInt("id"),
@@ -45,6 +45,11 @@ class JdbcTimeDepositRepository implements TimeDepositRepository {
                 rs -> null);
     }
 
+    /**
+     * FOR UPDATE: every row read here is updated in the same transaction anyway, so locking it at
+     * read time costs nothing extra and stops any other writer of a balance from being overwritten
+     * between this read and the batch update.
+     */
     @Override
     public List<TimeDeposit> findChunkAfter(long afterId, int limit) {
         return jdbc.query("""
@@ -52,7 +57,8 @@ class JdbcTimeDepositRepository implements TimeDepositRepository {
                         FROM time_deposits
                         WHERE id > :afterId
                         ORDER BY id
-                        LIMIT :limit""",
+                        LIMIT :limit
+                        FOR UPDATE""",
                 new MapSqlParameterSource().addValue("afterId", afterId).addValue("limit", limit),
                 TIME_DEPOSIT);
     }

@@ -11,7 +11,7 @@ package org.ikigaidigital;
 public final class MinimumTermInterestPolicy implements InterestPolicy {
 
     // Legacy: days > 30, so day 31 is the first day with interest.
-    static final int DAYS_WITHOUT_INTEREST = 30;
+    private static final int DAYS_WITHOUT_INTEREST = 30;
 
     private final InterestPolicy delegate;
 
