@@ -5,7 +5,7 @@ package org.ikigaidigital;
  * It decorates a plan's own policy, so a plan states only what is specific to it.
  * <p>
  * The README limits the rule to "existing plans", so it is applied per plan at
- * registration instead of inside the calculator.
+ * registration (see {@link DefaultInterestPolicies}) instead of inside the calculator.
  * A future plan may opt out by not being wrapped.
  */
 public final class MinimumTermInterestPolicy implements InterestPolicy {
