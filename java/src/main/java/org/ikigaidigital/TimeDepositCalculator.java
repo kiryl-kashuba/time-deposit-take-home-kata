@@ -10,21 +10,17 @@ import java.util.stream.Stream;
 
 public class TimeDepositCalculator {
 
-    private final Map<String, InterestPolicy> policiesByPlanType = Stream.of(
+    private final Map<String, InterestPolicy> policiesByPlanType = Stream.<InterestPolicy>of(
                     new BasicInterestPolicy(),
                     new StudentInterestPolicy(),
                     new PremiumInterestPolicy())
+            .map(MinimumTermInterestPolicy::new)
             .collect(Collectors.toMap(InterestPolicy::planType, Function.identity()));
 
     public void updateBalance(List<TimeDeposit> xs) {
         for (TimeDeposit deposit : xs) {
-            double interest = 0;
-            if (deposit.getDays() > 30) {
-                InterestPolicy policy = policiesByPlanType.get(deposit.getPlanType());
-                if (policy != null) {
-                    interest = policy.monthlyInterest(deposit);
-                }
-            }
+            InterestPolicy policy = policiesByPlanType.get(deposit.getPlanType());
+            double interest = policy == null ? 0 : policy.monthlyInterest(deposit);
             double roundedInterest = new BigDecimal(interest).setScale(2, RoundingMode.HALF_UP).doubleValue();
             deposit.setBalance(deposit.getBalance() + roundedInterest);
         }
