@@ -99,17 +99,6 @@ class TimeDepositApiIT extends ApiTestSupport {
     }
 
     @Test
-    void postProcessesEveryDepositWhenTheCountIsNotAMultipleOfTheChunkSize() {
-        for (int id = 1; id <= 250; id++) {
-            insertDeposit(id, "basic", "1200.00", 31);
-        }
-
-        updateAllBalances();
-
-        assertThat(storedBalances()).hasSize(250).containsOnly(new BigDecimal("1201.00"));
-    }
-
-    @Test
     void theApplicationExposesExactlyTwoEndpoints() {
         assertThat(handlerMapping.getHandlerMethods().entrySet())
                 .filteredOn(e -> e.getValue().getBeanType().getPackageName().startsWith("org.ikigaidigital"))

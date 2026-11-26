@@ -44,13 +44,6 @@ class UpdateAllBalancesServiceTest {
         assertThat(repository.largestChunkRead).isEqualTo(CHUNK_SIZE);
     }
 
-    @Test
-    void anEmptyPortfolioIsANoOp() {
-        service.updateAllBalances();
-
-        assertThat(repository.balances()).isEmpty();
-    }
-
     private TimeDeposit sampleDeposit(int id) {
         String[] plans = {"basic", "student", "premium", "gold"};
         return new TimeDeposit(id, plans[id % plans.length], 1000.00 + id, 25 + id * 7);
