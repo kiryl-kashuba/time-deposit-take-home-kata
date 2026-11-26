@@ -218,8 +218,13 @@ interleave). The advisory lock is the simplest mechanism that serializes whole r
 releases it on commit or rollback. Chunk reads also use `FOR UPDATE`: those rows are updated in the
 same transaction anyway, and it prevents overwriting any other writer of a balance.
 
-**Consistent reads.** `GET` runs in a read-only `REPEATABLE READ` transaction, so all its pages see
-one snapshot: a posting is visible completely or not at all.
+**Consistent, streamed reads.** `GET` runs in a read-only `REPEATABLE READ` transaction, so all its
+pages see one snapshot: a posting is visible completely or not at all. The JSON array is written to the
+response page by page while it is read (`TimeDepositJsonArray`, bound to the contract's `TimeDepositList`
+schema through the generator's `schemaMappings`), so the contract and the response shape are unchanged
+but only one page is in memory. Trade-off: the `200` status is sent before the last page is read, so a
+database failure mid-stream truncates the body instead of returning `500`, and the read transaction stays
+open while a slow client downloads.
 
 **Spring JDBC instead of JPA.** The workload is keyset reads and batch updates over potentially
 millions of rows. `NamedParameterJdbcTemplate` gives explicit SQL, explicit batching and no
@@ -267,6 +272,7 @@ Each one also appears as a comment where it matters in the code.
     mismatches above it). Migration `V2` rejects larger balances, so a posting that would cross the
     limit fails and rolls back as a whole instead of storing a wrong cent.
 12. **GET returns one JSON array** of all deposits, as the README schema implies (no pagination).
+    It is streamed page by page, so memory does not grow with the portfolio.
 13. **Database names are snake_case** (mapping above).
 14. **Invalid input is not handled** (out of scope). `NOT NULL` columns keep null plan types and
     balances out of the database.
@@ -288,7 +294,17 @@ Each one also appears as a comment where it matters in the code.
   LIMIT :chunk`), `updateBalance` per chunk, one JDBC batch `UPDATE` per chunk. Memory is bounded by
   the chunk size, not by the row count. Keyset pagination stays fast at any depth, unlike `OFFSET`.
 - GET uses exactly two queries per page (deposits, then `withdrawals WHERE time_deposit_id IN (...)`),
-  backed by `idx_withdrawals_time_deposit_id`. No N+1.
+  backed by `idx_withdrawals_time_deposit_id`. No N+1. The array is streamed, one page in memory.
+- Measured against PostgreSQL 16 with 1,000,000 deposits and 2,000,000 withdrawals, `-Xmx256m`,
+  chunk size 1000, 4 CPUs (counts from `pg_stat_statements`):
+
+  | Call | Result | Time | Peak heap | Statements |
+  |---|---|---|---|---|
+  | `POST /time-deposits/balance-updates` | 204 | ~26 s | 52 MB | 1 advisory lock, 1,001 keyset `SELECT ... FOR UPDATE`, 1,000,000 `UPDATE`s sent in 1,000 JDBC batches |
+  | `GET /time-deposits` (180 MB of JSON) | 200 | ~6 s, first byte after 75 ms | 61 MB | 1,001 deposit pages + 1,000 withdrawal queries |
+
+  Before streaming, the same GET failed with `OutOfMemoryError` (HTTP 500) because the whole
+  portfolio was materialised twice (read models, then DTOs).
 - Trade-off: atomicity means one transaction for the whole posting. With millions of rows it holds row
   locks and produces WAL until commit; that is the price of "all or nothing" and is acceptable for a
   monthly batch. A production design with partitioned, resumable runs is described below.
@@ -307,8 +323,10 @@ Each one also appears as a comment where it matters in the code.
   `Idempotency-Key` on the command. A repeated request for the same period returns the original result
   instead of crediting again. This also gives an audit trail and makes partitioned, resumable runs
   possible (each chunk commits its postings; the run completes when all deposits are posted).
-- **GET returns everything at once.** For very large portfolios, stream the array
-  (`StreamingResponseBody` over the keyset pages) or add cursor pagination to the contract.
+- **GET returns the whole portfolio in one response.** Memory is bounded, but response size and the
+  duration of the read transaction grow with the portfolio, and a failure mid-stream truncates the body.
+  Next step: cursor pagination in the contract (`?after=<id>&limit=`), which keeps each response and
+  transaction short; it is a contract change, so it was not made here.
 - **`days` is static.** A real system would derive it from an opening date and a value date.
 - Not in scope: authentication, input validation, observability (metrics on run duration and row
   counts), and a scheduler for the monthly run.

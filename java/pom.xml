@@ -112,6 +112,10 @@
                             <apiPackage>org.ikigaidigital.adapter.in.web.api</apiPackage>
                             <modelPackage>org.ikigaidigital.adapter.in.web.api.model</modelPackage>
                             <modelNameSuffix>Dto</modelNameSuffix>
+                            <schemaMappings>
+                                <!-- the GET array is written by a streaming serializer, page by page -->
+                                <schemaMapping>TimeDepositList=org.ikigaidigital.adapter.in.web.TimeDepositJsonArray</schemaMapping>
+                            </schemaMappings>
                             <generateSupportingFiles>false</generateSupportingFiles>
                             <generateApiTests>false</generateApiTests>
                             <generateModelTests>false</generateModelTests>

@@ -6,12 +6,13 @@ import org.ikigaidigital.application.readmodel.TimeDepositView;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
- * Assumption: the README schema describes one list, so the whole portfolio is returned as one array,
- * read page by page with bounded queries. Streaming or cursor pagination is the documented next step.
+ * Assumption: the README schema describes one list, so the API returns the whole portfolio as one
+ * JSON array. It is read page by page with bounded queries and handed on page by page, so memory
+ * stays bounded by one page; cursor pagination is the documented next step for very large portfolios.
  */
 public class GetAllTimeDepositsService implements GetAllTimeDepositsUseCase {
 
@@ -29,14 +30,13 @@ public class GetAllTimeDepositsService implements GetAllTimeDepositsUseCase {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<TimeDepositView> getAllTimeDeposits() {
-        List<TimeDepositView> all = new ArrayList<>();
+    public void forEachTimeDeposit(Consumer<TimeDepositView> action) {
         long afterId = Long.MIN_VALUE;
         while (true) {
             List<TimeDepositView> page = repository.findPageAfter(afterId, pageSize);
-            all.addAll(page);
+            page.forEach(action);
             if (page.size() < pageSize) {
-                return all;
+                return;
             }
             afterId = page.get(page.size() - 1).id();
         }

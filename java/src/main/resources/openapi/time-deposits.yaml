@@ -21,9 +21,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TimeDeposit'
+                $ref: '#/components/schemas/TimeDepositList'
   /time-deposits/balance-updates:
     post:
       tags: [ time-deposits ]
@@ -40,6 +38,10 @@ paths:
           description: All balances were updated
 components:
   schemas:
+    TimeDepositList:
+      type: array
+      items:
+        $ref: '#/components/schemas/TimeDeposit'
     TimeDeposit:
       type: object
       required: [ id, planType, balance, days, withdrawals ]
