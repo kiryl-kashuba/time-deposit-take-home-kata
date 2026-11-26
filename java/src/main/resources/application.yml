@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: time-deposits
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/timedeposits}
+    username: ${DB_USERNAME:timedeposits}
+    password: ${DB_PASSWORD:timedeposits}
+  flyway:
+    locations: classpath:db/migration
+  jackson:
+    generator:
+      # money is BigDecimal: always plain digits, never scientific notation
+      write-bigdecimal-as-plain: true
+
+springdoc:
+  swagger-ui:
+    # show the hand-written contract, not a document generated from the controller
+    url: /openapi/time-deposits.yaml
+
+time-deposits:
+  chunk-size: 1000

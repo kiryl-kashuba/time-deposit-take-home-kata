@@ -1,0 +1,141 @@
+package org.ikigaidigital.e2e;
+
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.model.Request;
+import com.atlassian.oai.validator.model.SimpleResponse;
+import org.ikigaidigital.adapter.in.web.api.model.TimeDepositDto;
+import org.ikigaidigital.adapter.in.web.api.model.WithdrawalDto;
+import org.junit.jupiter.api.Test;
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TimeDepositApiIT extends ApiTestSupport {
+
+    private static final OpenApiInteractionValidator CONTRACT =
+            OpenApiInteractionValidator.createForSpecificationUrl("openapi/time-deposits.yaml").build();
+
+    @Autowired
+    private RequestMappingHandlerMapping handlerMapping;
+
+    @Test
+    void getReturnsEveryDepositWithItsWithdrawalsInTheContractShape() throws Exception {
+        insertDeposit(1, "basic", "1234567.00", 45);
+        insertDeposit(2, "student", "5000.50", 200);
+        insertWithdrawal(1, 1, "500.00", LocalDate.of(2024, 3, 15));
+        insertWithdrawal(2, 1, "250.50", LocalDate.of(2024, 6, 1));
+
+        ResponseEntity<String> response = getAllTimeDeposits();
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertConformsToContract("/time-deposits", Request.Method.GET, response);
+        JSONAssert.assertEquals("""
+                [
+                  {"id": 1, "planType": "basic", "balance": 1234567.00, "days": 45, "withdrawals": [
+                    {"id": 1, "amount": 500.00, "date": "2024-03-15"},
+                    {"id": 2, "amount": 250.50, "date": "2024-06-01"}
+                  ]},
+                  {"id": 2, "planType": "student", "balance": 5000.50, "days": 200, "withdrawals": []}
+                ]""", response.getBody(), JSONCompareMode.STRICT);
+        assertThat(response.getBody())
+                .as("money keeps two fraction digits on the wire")
+                .contains("\"balance\":1234567.00", "\"amount\":500.00", "\"balance\":5000.50");
+    }
+
+    @Test
+    void getOfAnEmptyPortfolioIsAnEmptyArray() {
+        ResponseEntity<String> response = getAllTimeDeposits();
+
+        assertConformsToContract("/time-deposits", Request.Method.GET, response);
+        assertThat(response.getBody()).isEqualTo("[]");
+    }
+
+    @Test
+    void postCreditsOneMonthOfInterestThenGetShowsTheNewBalancesInCents() throws Exception {
+        insertDeposit(1, "basic", "1000.00", 31);
+        insertDeposit(2, "student", "1000.00", 366);
+        insertDeposit(3, "premium", "1000.00", 46);
+        insertDeposit(4, "premium", "1000.00", 45);
+        insertDeposit(5, "gold", "1000.00", 100);
+        insertDeposit(6, "basic", "6.02", 100);
+        insertDeposit(7, "student", "1000.00", 31);
+        insertWithdrawal(1, 1, "10.00", LocalDate.of(2024, 1, 1));
+
+        ResponseEntity<Void> post = updateAllBalances();
+
+        assertThat(post.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertConformsToContract("/time-deposits/balance-updates", Request.Method.POST, post);
+        List<TimeDepositDto> deposits = parse(getAllTimeDeposits().getBody());
+        assertThat(deposits).extracting(TimeDepositDto::getBalance).containsExactly(
+                new BigDecimal("1000.83"),
+                new BigDecimal("1000.00"),
+                new BigDecimal("1004.17"),
+                new BigDecimal("1000.00"),
+                new BigDecimal("1000.00"),
+                new BigDecimal("6.03"),
+                new BigDecimal("1002.50"));
+        assertThat(deposits.get(0).getWithdrawals())
+                .as("withdrawals are informational and unchanged by the posting")
+                .containsExactly(new WithdrawalDto(1, new BigDecimal("10.00"), LocalDate.of(2024, 1, 1)));
+    }
+
+    @Test
+    void eachPostIsANewInterestRunSoTwoPostsCreditTwice() {
+        insertDeposit(1, "basic", "1000.00", 31);
+
+        updateAllBalances();
+        updateAllBalances();
+
+        assertThat(storedBalances()).containsExactly(new BigDecimal("1001.66"));
+    }
+
+    @Test
+    void postProcessesEveryDepositWhenTheCountIsNotAMultipleOfTheChunkSize() {
+        for (int id = 1; id <= 250; id++) {
+            insertDeposit(id, "basic", "1200.00", 31);
+        }
+
+        updateAllBalances();
+
+        assertThat(storedBalances()).hasSize(250).containsOnly(new BigDecimal("1201.00"));
+    }
+
+    @Test
+    void theApplicationExposesExactlyTwoEndpoints() {
+        assertThat(handlerMapping.getHandlerMethods().entrySet())
+                .filteredOn(e -> e.getValue().getBeanType().getPackageName().startsWith("org.ikigaidigital"))
+                .extracting(e -> e.getKey().toString())
+                .containsExactlyInAnyOrder(
+                        "{GET [/time-deposits], produces [application/json]}",
+                        "{POST [/time-deposits/balance-updates]}");
+    }
+
+    @Test
+    void swaggerUiServesTheHandWrittenContract() {
+        assertThat(http.get().uri("/swagger-ui/index.html").retrieve().toEntity(String.class).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(http.get().uri("/v3/api-docs/swagger-config").retrieve().body(String.class))
+                .contains("\"url\":\"/openapi/time-deposits.yaml\"");
+        assertThat(http.get().uri("/openapi/time-deposits.yaml").retrieve().body(String.class))
+                .contains("operationId: getAllTimeDeposits", "operationId: updateAllBalances");
+    }
+
+    private static void assertConformsToContract(String path, Request.Method method, ResponseEntity<?> response) {
+        SimpleResponse.Builder contractResponse = SimpleResponse.Builder.status(response.getStatusCode().value());
+        if (response.getBody() != null) {
+            contractResponse.withContentType("application/json").withBody(response.getBody().toString());
+        }
+        assertThat(CONTRACT.validateResponse(path, method, contractResponse.build()).getMessages())
+                .as("violations of time-deposits.yaml")
+                .isEmpty();
+    }
+}
