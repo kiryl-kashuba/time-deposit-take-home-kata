@@ -137,7 +137,7 @@ Response shape of `GET /time-deposits`:
 On Windows: `mvnw.cmd clean verify` (cmd) or `.\mvnw.cmd clean verify` (PowerShell).
 
 Runs unit tests (Surefire), integration tests against PostgreSQL in Testcontainers (Failsafe, `*IT`),
-ArchUnit, and JaCoCo with a 95% line and branch floor (currently ~99% lines, 100% branches;
+ArchUnit, and JaCoCo with a 95% line and branch floor (currently ~98% lines, 100% branches;
 report at `target/site/jacoco/index.html`). Docker must be running.
 
 | Test | What it proves |
@@ -146,8 +146,9 @@ report at `target/site/jacoco/index.html`). Docker must be running.
 | `TimeDepositCalculatorGoldenMasterTest` | Production calculator vs `LegacyTimeDepositCalculator` (verbatim copy of the original, test-only oracle): all plans plus unknown ones, days 0..800, fixed and seeded balances, three consecutive runs, and every cent from 0.00 to 2,000.00. Exact bit equality. |
 | `InterestPolicyExtensionTest` | A new plan is one class plus one registration; duplicate plan types are rejected. |
 | `UpdateAllBalancesServiceTest`, `GetAllTimeDepositsServiceTest` | Chunking and paging logic with in-memory fakes of the ports; GET hands over each page before it reads the next. |
+| `TimeDepositJsonArrayTest` | The streamed GET body is the contract's JSON array; a client that disconnects ends the stream with the original `IOException`; a read failure is rethrown unchanged. |
 | `PersistenceAdapterIT` | Real schema: keyset chunks over 2,503 rows (1000/1000/503), one batch statement per chunk, cent rounding on write, two queries per GET page (no N+1), the advisory lock blocks a second transaction until the first ends. |
-| `TimeDepositApiIT` | Whole app over HTTP: responses validated against the OpenAPI contract, exact JSON shape, two fraction digits on the wire, update-then-get values, money exact to the cent through posting, database and JSON (0.10, 1.37, 1234567.89, 9999999999999.99, ...), a posting that would leave the exact range is rejected as a whole, two POSTs credit twice, the complete list of registered handlers (exactly two endpoints), Swagger UI shows the contract. |
+| `TimeDepositApiIT` | Whole app over HTTP: responses validated against the OpenAPI contract, exact JSON shape, two fraction digits on the wire, update-then-get values, money exact to the cent through posting, database and JSON (0.10, 1.37, 1234567.89, 9999999999999.99, ...), the schema rejects a balance outside the exact range, and a posting that would leave it in a later chunk is rolled back as a whole, two POSTs credit twice, the complete list of registered handlers (exactly two endpoints), Swagger UI shows the contract. |
 | `BalanceUpdateConcurrencyIT` | 2 and 5 simultaneous POSTs give exactly the same balances as the same number of sequential POSTs. |
 | `BalanceUpdateAtomicityIT` | A failure in the third chunk leaves every balance unchanged. |
 | `ConsistentSnapshotIT` | A posting committed between two GET pages is not visible in that GET. |
@@ -279,7 +280,9 @@ Swagger UI is configured to show that file, not a document reverse-engineered fr
 also registers `/swagger-ui.html`, `/v3/api-docs`, `/v3/api-docs.yaml` and `/v3/api-docs/swagger-config`
 (Swagger UI needs the last one for its configuration), and Spring Boot registers `/error`. These are
 documentation and framework plumbing, not business endpoints; `TimeDepositApiIT` lists every registered
-handler, so any additional endpoint fails the build.
+handler, so any additional endpoint fails the build. springdoc's scanning of the controllers is switched
+off and `/v3/api-docs` serves the same hand-written contract (`OpenApiContractWebConfig`): a document
+derived from the code could not describe the streamed GET body and would contradict the contract.
 
 **POST for the update.** The command is not idempotent (each call is a new interest run), so `PUT`
 would be wrong. It is modelled as creating a "balance update": `POST /time-deposits/balance-updates`,
@@ -372,9 +375,19 @@ Each one also appears as a comment where it matters in the code.
   instead of crediting again. This also gives an audit trail and makes partitioned, resumable runs
   possible (each chunk commits its postings; the run completes when all deposits are posted).
 - **GET returns the whole portfolio in one response.** Memory is bounded, but response size and the
-  duration of the read transaction grow with the portfolio, and a failure mid-stream truncates the body.
-  Next step: cursor pagination in the contract (`?after=<id>&limit=`), which keeps each response and
-  transaction short; it is a contract change, so it was not made here.
+  duration of the read transaction grow with the portfolio, and a failure mid-stream truncates the body
+  (logged at `ERROR`). The read transaction holds a pooled connection while the client downloads, so
+  slow or stalled clients can exhaust the pool (HikariCP default: 10) and make the posting fail waiting
+  for a connection, and the long-lived snapshot delays vacuum of the rows a posting rewrites.
+  Mitigations, none built here: cap concurrent GETs, give reads their own small pool or a read replica,
+  set `idle_in_transaction_session_timeout`. The real fix is cursor pagination in the contract
+  (`?after=<id>&limit=`), which keeps every response and transaction short; it changes the contract, so
+  it was not made here.
+- **The 1e13 balance limit.** Migration `V2` validates every existing row while it holds a table lock;
+  if any balance is already at or above 1e13 the migration, and so the start-up, fails. Before deploying,
+  check `SELECT count(*) FROM time_deposits WHERE abs(balance) >= 1e13` (must be 0). In operation, once a
+  single deposit would cross the limit, every monthly posting fails as a whole until someone intervenes;
+  alert on balances approaching it. The lasting fix is the decimal domain described above.
 - **`days` is static.** A real system would derive it from an opening date and a value date.
 - Not in scope: authentication, input validation, observability (metrics on run duration and row
   counts), and a scheduler for the monthly run.

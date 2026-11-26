@@ -99,7 +99,12 @@ AI output was not trusted on its own word. Evidence, not claims:
   Swagger UI was opened in a headless browser, showed exactly two operations, and both were executed
   from it (200, 204); the curl examples were run; every sample balance was recomputed by hand.
 - **Independent reviews.** The `code-reviewer` subagent reviewed the build (no blockers, six minor
-  findings, all fixed) and the verification fixes.
+  findings, all fixed) and then the verification fixes (no blockers; one major and seven minor
+  findings, all addressed): the slow-client risk of the streamed GET is now documented with
+  mitigations; `/v3/api-docs` had started to describe the GET body wrongly and now serves the
+  hand-written contract; read-path failures are logged at `ERROR`; the balance-limit tests now prove a
+  later-chunk rollback and the constraint itself, and post interest near the limit; a stale coverage
+  figure, a missing runbook for migration `V2` and an over-claiming test name were fixed.
 - **Findings of the verification pass, all fixed:**
   - the balance limit (9e13) was above the range in which the double domain posts exact cents
     (2^44 ≈ 1.76e13) → migration `V2` (1e13) and end-to-end money-exactness tests;
