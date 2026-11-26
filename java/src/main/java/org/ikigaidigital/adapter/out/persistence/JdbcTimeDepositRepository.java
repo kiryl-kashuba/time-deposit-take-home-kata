@@ -19,10 +19,13 @@ import java.util.List;
 class JdbcTimeDepositRepository implements TimeDepositRepository {
 
     /**
-     * Application-wide key of the advisory lock that serializes balance updates. Row locks alone
-     * cannot do that: they are taken chunk by chunk, so two runs could interleave across chunks.
-     * One transaction-scoped advisory lock serializes whole runs, does not block unrelated writers
-     * (as LOCK TABLE would), and PostgreSQL releases it automatically on commit or rollback.
+     * Application-wide key of the advisory lock that serializes whole balance-update runs. The
+     * FOR UPDATE row locks below also make a second run wait today (both runs walk the ids in the same
+     * order, so the second blocks on the first chunk until the first commits), but only as a side
+     * effect of that order. The advisory lock states the rule explicitly, still holds if chunks are
+     * ever processed in another order or in parallel, and stops the second run before it reads anything.
+     * It does not block unrelated writers (as LOCK TABLE would) and is released on commit or rollback.
+     * Lock order is always: advisory lock, then rows by ascending id, so two runs cannot deadlock.
      */
     private static final long BALANCE_UPDATE_LOCK_KEY = 4_216_001L;
 

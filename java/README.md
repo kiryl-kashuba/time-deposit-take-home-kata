@@ -114,13 +114,14 @@ report at `target/site/jacoco/index.html`). Docker must be running.
 | `UpdateAllBalancesServiceTest`, `GetAllTimeDepositsServiceTest` | Chunking and paging logic with in-memory fakes of the ports. |
 | `PersistenceAdapterIT` | Real schema: keyset chunks over 2,503 rows (1000/1000/503), one batch statement per chunk, cent rounding on write, two queries per GET page (no N+1), the advisory lock blocks a second transaction until the first ends. |
 | `TimeDepositApiIT` | Whole app over HTTP: responses validated against the OpenAPI contract, exact JSON shape, two fraction digits on the wire, update-then-get values, two POSTs credit twice, exactly two endpoints, Swagger UI shows the contract. |
-| `BalanceUpdateConcurrencyIT` | Two simultaneous POSTs give exactly the same balances as two sequential POSTs. |
+| `BalanceUpdateConcurrencyIT` | 2 and 5 simultaneous POSTs give exactly the same balances as the same number of sequential POSTs. |
 | `BalanceUpdateAtomicityIT` | A failure in the third chunk leaves every balance unchanged. |
 | `ConsistentSnapshotIT` | A posting committed between two GET pages is not visible in that GET. |
 | `ArchitectureTest` | Dependencies point inward (see below). |
 
 Every safety test was checked to fail when the guarantee it protects is removed: rounding
-"fixed" to `BigDecimal.valueOf`, advisory lock removed, `@Transactional` removed,
+"fixed" to `BigDecimal.valueOf`, advisory lock and `FOR UPDATE` both removed (either one alone still
+serializes runs, see Design decisions), `@Transactional` removed,
 `REPEATABLE READ` removed, a Spring annotation added to the domain.
 
 ## Architecture
@@ -213,10 +214,15 @@ because the double sum is not always a whole cent (6.02 + 0.01 = 6.0299999999999
 transaction (atomic: all deposits or none) and first takes `pg_advisory_xact_lock`. A second run
 waits, then reads the committed results of the first, so concurrent runs equal sequential runs.
 Alternatives considered: `SERIALIZABLE` (correct, but forces retry logic for a long transaction),
-`LOCK TABLE` (also blocks unrelated writers), row locks only (taken chunk by chunk, so two runs could
-interleave). The advisory lock is the simplest mechanism that serializes whole runs, and PostgreSQL
-releases it on commit or rollback. Chunk reads also use `FOR UPDATE`: those rows are updated in the
-same transaction anyway, and it prevents overwriting any other writer of a balance.
+`LOCK TABLE` (also blocks unrelated writers), row locks only. Chunk reads do use `FOR UPDATE` (those
+rows are updated in the same transaction anyway, and it prevents overwriting any other writer of a
+balance), and verification showed that these row locks alone already serialize two runs today: both
+walk the ids in the same order, so the second blocks on the first chunk until the first commits. That
+is a side effect of traversal order, though. The advisory lock states the rule explicitly, keeps
+working if chunks are ever processed in another order or in parallel, and stops the second run before
+it reads anything; PostgreSQL releases it on commit or rollback. Lock order is always advisory lock,
+then rows by ascending id, so runs cannot deadlock. The concurrency test fails only when both are
+removed.
 
 **Consistent, streamed reads.** `GET` runs in a read-only `REPEATABLE READ` transaction, so all its
 pages see one snapshot: a posting is visible completely or not at all. The JSON array is written to the
