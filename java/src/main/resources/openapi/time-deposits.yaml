@@ -1,0 +1,83 @@
+openapi: 3.0.3
+info:
+  title: XA Bank Time Deposits API
+  version: 1.0.0
+  description: |
+    Exactly two operations: read all time deposits, and run the monthly interest posting.
+
+    Money amounts are decimal numbers with two fraction digits (they are never binary floating point).
+tags:
+  - name: time-deposits
+paths:
+  /time-deposits:
+    get:
+      tags: [ time-deposits ]
+      operationId: getAllTimeDeposits
+      summary: List all time deposits with their withdrawals
+      description: Returns every time deposit ordered by id, read from one consistent snapshot.
+      responses:
+        '200':
+          description: All time deposits
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimeDeposit'
+  /time-deposits/balance-updates:
+    post:
+      tags: [ time-deposits ]
+      operationId: updateAllBalances
+      summary: Credit one month of interest to every time deposit
+      description: |
+        Runs the interest posting over all time deposits as one atomic operation: every deposit is
+        credited, or none is. Concurrent requests are serialized.
+
+        This command is NOT idempotent: each request is a new interest run, so calling it twice
+        credits interest twice. That is why it is a POST that creates a "balance update", and not a PUT.
+      responses:
+        '204':
+          description: All balances were updated
+components:
+  schemas:
+    TimeDeposit:
+      type: object
+      required: [ id, planType, balance, days, withdrawals ]
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 1
+        planType:
+          type: string
+          description: Plan type. Known plans are basic, student and premium; other values earn no interest.
+          example: basic
+        balance:
+          type: number
+          description: Balance with two fraction digits.
+          example: 1234567.00
+        days:
+          type: integer
+          format: int32
+          description: Age of the deposit in days.
+          example: 45
+        withdrawals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Withdrawal'
+    Withdrawal:
+      type: object
+      required: [ id, amount, date ]
+      properties:
+        id:
+          type: integer
+          format: int32
+          example: 1
+        amount:
+          type: number
+          description: Amount with two fraction digits.
+          example: 500.00
+        date:
+          type: string
+          format: date
+          example: '2024-03-15'
