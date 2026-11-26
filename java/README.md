@@ -239,8 +239,10 @@ persistence context (no dirty checking, no first-level cache growth).
 **Contract first.** `time-deposits.yaml` is the source of truth; `openapi-generator-maven-plugin`
 generates an interface-only API (`interfaceOnly`) and DTOs; `TimeDepositController` implements it.
 Swagger UI is configured to show that file, not a document reverse-engineered from code. springdoc
-still serves its generated document at `/v3/api-docs`, which Swagger UI needs for its configuration;
-it is documentation, not a business endpoint.
+also registers `/swagger-ui.html`, `/v3/api-docs`, `/v3/api-docs.yaml` and `/v3/api-docs/swagger-config`
+(Swagger UI needs the last one for its configuration), and Spring Boot registers `/error`. These are
+documentation and framework plumbing, not business endpoints; `TimeDepositApiIT` lists every registered
+handler, so any additional endpoint fails the build.
 
 **POST for the update.** The command is not idempotent (each call is a new interest run), so `PUT`
 would be wrong. It is modelled as creating a "balance update": `POST /time-deposits/balance-updates`,

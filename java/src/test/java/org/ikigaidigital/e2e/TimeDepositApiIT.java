@@ -137,14 +137,24 @@ class TimeDepositApiIT extends ApiTestSupport {
         assertThat(storedBalances()).containsExactly(new BigDecimal("1001.66"));
     }
 
+    /**
+     * Every handler the application registers, not just ours, so a new controller anywhere fails this test.
+     * Assumption: the springdoc routes (Swagger UI and its API docs) and Spring Boot's /error page are
+     * documentation and framework plumbing, not business endpoints.
+     */
     @Test
     void theApplicationExposesExactlyTwoEndpoints() {
         assertThat(handlerMapping.getHandlerMethods().entrySet())
-                .filteredOn(e -> e.getValue().getBeanType().getPackageName().startsWith("org.ikigaidigital"))
-                .extracting(e -> e.getKey().toString())
+                .extracting(e -> e.getValue().getBeanType().getSimpleName() + " " + e.getKey())
                 .containsExactlyInAnyOrder(
-                        "{GET [/time-deposits], produces [application/json]}",
-                        "{POST [/time-deposits/balance-updates]}");
+                        "TimeDepositController {GET [/time-deposits], produces [application/json]}",
+                        "TimeDepositController {POST [/time-deposits/balance-updates]}",
+                        "SwaggerWelcomeWebMvc {GET [/swagger-ui.html]}",
+                        "SwaggerConfigResource {GET [/v3/api-docs/swagger-config], produces [application/json]}",
+                        "OpenApiWebMvcResource {GET [/v3/api-docs], produces [application/json]}",
+                        "OpenApiWebMvcResource {GET [/v3/api-docs.yaml], produces [application/vnd.oai.openapi]}",
+                        "BasicErrorController { [/error]}",
+                        "BasicErrorController { [/error], produces [text/html]}");
     }
 
     @Test
