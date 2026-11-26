@@ -11,6 +11,7 @@ import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.math.BigDecimal;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class TimeDepositApiIT extends ApiTestSupport {
 
@@ -86,6 +88,43 @@ class TimeDepositApiIT extends ApiTestSupport {
         assertThat(deposits.get(0).getWithdrawals())
                 .as("withdrawals are informational and unchanged by the posting")
                 .containsExactly(new WithdrawalDto(1, new BigDecimal("10.00"), LocalDate.of(2024, 1, 1)));
+    }
+
+    @Test
+    void moneyIsExactToTheCentThroughThePostingTheDatabaseAndTheJson() throws Exception {
+        insertDeposit(1, "basic", "0.10", 31);
+        insertDeposit(2, "student", "0.20", 100);
+        insertDeposit(3, "premium", "0.30", 100);
+        insertDeposit(4, "premium", "1.37", 100);
+        insertDeposit(5, "basic", "1234567.89", 31);
+        insertDeposit(6, "basic", "9000000000000.00", 31);
+        insertDeposit(7, "gold", "9999999999999.99", 100);
+        insertDeposit(8, "premium", "9999999999999.99", 30);
+
+        updateAllBalances();
+
+        String json = getAllTimeDeposits().getBody();
+        assertThat(parse(json)).extracting(TimeDepositDto::getBalance).containsExactly(
+                new BigDecimal("0.10"),
+                new BigDecimal("0.20"),
+                new BigDecimal("0.30"),
+                new BigDecimal("1.38"),
+                new BigDecimal("1235596.70"),
+                new BigDecimal("9007500000000.00"),
+                new BigDecimal("9999999999999.99"),
+                new BigDecimal("9999999999999.99"));
+        assertThat(json).contains("\"balance\":0.10", "\"balance\":1235596.70", "\"balance\":9999999999999.99");
+        assertThat(storedBalances()).isEqualTo(parse(json).stream().map(TimeDepositDto::getBalance).toList());
+    }
+
+    @Test
+    void aPostingThatWouldLeaveTheExactRangeIsRejectedAsAWhole() {
+        insertDeposit(1, "basic", "1000.00", 31);
+        insertDeposit(2, "basic", "9999999999999.99", 31);
+
+        assertThatExceptionOfType(HttpServerErrorException.class).isThrownBy(this::updateAllBalances);
+
+        assertThat(storedBalances()).containsExactly(new BigDecimal("1000.00"), new BigDecimal("9999999999999.99"));
     }
 
     @Test

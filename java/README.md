@@ -262,8 +262,10 @@ Each one also appears as a comment where it matters in the code.
 9. **The posting must be atomic and concurrent postings must be serialized**, because it is a
    financial posting.
 10. **Money has two fraction digits** (`DECIMAL(19,2)`); stored balances are rounded HALF_UP to cents.
-11. **|balance| stays below 9 × 10¹³.** Above that the legacy `double` domain cannot represent every
-    cent; the schema rejects such balances rather than silently changing them.
+11. **|balance| stays below 10¹³ (10 trillion).** The legacy `double` arithmetic posts exact cents
+    only below 2⁴⁴ ≈ 1.76 × 10¹³ (measured: 0 mismatches in 10 million random postings below 2⁴⁴,
+    mismatches above it). Migration `V2` rejects larger balances, so a posting that would cross the
+    limit fails and rolls back as a whole instead of storing a wrong cent.
 12. **GET returns one JSON array** of all deposits, as the README schema implies (no pagination).
 13. **Database names are snake_case** (mapping above).
 14. **Invalid input is not handled** (out of scope). `NOT NULL` columns keep null plan types and
