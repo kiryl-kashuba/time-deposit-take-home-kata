@@ -2,11 +2,17 @@
 
 ## Tools and model
 
-- **Claude Code** (Anthropic's agentic coding tool), running a Claude model from Anthropic.
-  It ran as a cloud session (claude.ai/code) in a Linux container with JDK 21 (compiling with
-  `--release 17`), Maven, and a Docker daemon for Testcontainers.
-- No other code generators were used. OpenAPI Generator produces the API interface and DTOs
-  at build time from the hand-reviewed contract; that is ordinary tooling, not AI.
+- **Claude Code** (Anthropic's agentic coding tool) with a Claude model from Anthropic. The exact model
+  is not recorded in this repository.
+- **Build session.** The solution was built in a Claude Code cloud session (claude.ai/code): a Linux
+  container with JDK 21 (compiling with `--release 17`), Maven 3.9.11 through the wrapper, and a Docker
+  daemon, so the Testcontainers integration tests ran against real PostgreSQL from the start.
+- **Verification session.** An independent verification pass, driven by a second prompt, was meant to
+  run locally on Windows. The local machine was not reachable from the session, so it ran in the same
+  kind of cloud container, from a fresh clone of the pushed repository. Windows-specific instructions
+  (`mvnw.cmd`, PowerShell and cmd quoting) were checked by reading, not by running them on Windows.
+- No other code generators were used. OpenAPI Generator produces the API interface and DTOs at build
+  time from the contract; that is ordinary tooling, not AI.
 
 ## Setup (reproducible)
 
@@ -14,18 +20,21 @@ Everything the agent used is in the repository:
 
 | File | Purpose |
 |---|---|
-| [`docs/ai/initial-prompt.md`](ai/initial-prompt.md) | The prompt that drove the work: role, priorities, hard constraints, banking rules, architecture, ordered workflow. Two sections were left out: machine-specific repository setup and private interview notes. |
-| [`CLAUDE.md`](../CLAUDE.md) | Project rules distilled from the prompt. Claude Code loads it automatically into every session, so the constraints survive context resets and apply to subagents. |
+| [`docs/ai/initial-prompt.md`](ai/initial-prompt.md) | The prompt that drove the build: role, priorities, hard constraints, banking rules, architecture, ordered workflow. Machine-specific repository setup and private interview notes were left out. |
+| [`docs/ai/verification-prompt.md`](ai/verification-prompt.md) | The prompt for the independent verification pass: requirement sources, evidence required per phase, fix-and-push rules. Machine-specific setup and quotes from private recruiter correspondence were left out. |
+| [`CLAUDE.md`](../CLAUDE.md) | Project rules distilled from the prompts. Claude Code loads it automatically into every session, so the constraints survive context resets and apply to subagents. |
 | [`.claude/settings.json`](../.claude/settings.json) | Pre-approved commands (`mvnw`, `git`, `docker`) so the agent can build and test without prompts; denies pushing to `upstream` and editing the other language folders. |
 | [`.claude/agents/code-reviewer.md`](../.claude/agents/code-reviewer.md) | A review subagent with a prioritized checklist: banking correctness, scalability, hexagonal boundaries, test quality, dead code. It reports findings with severity and a failure scenario; it does not edit. |
 
-To reproduce: install Claude Code, open the repository root (CLAUDE.md and `.claude/` are picked up),
-start Docker, and give it `docs/ai/initial-prompt.md`. Review with the subagent by asking Claude Code
-to "use the code-reviewer agent on the diff since c4ea358".
+To reproduce:
+1. Install Claude Code and start Docker.
+2. Open the repository root; `CLAUDE.md` and `.claude/` are picked up automatically.
+3. Give it `docs/ai/initial-prompt.md` to rebuild, or `docs/ai/verification-prompt.md` to re-verify.
+4. Review a change by asking Claude Code to "use the code-reviewer agent on the diff since c4ea358".
 
 ## Workflow
 
-The prompt fixed the order, and the git history follows it one commit per logical step:
+The prompts fixed the order, and the git history follows it one commit per logical step:
 
 1. Harness first (`chore(ai)`): rules, permissions, reviewer, prompt.
 2. Analysis (`docs/ANALYSIS.md`): legacy algorithm, README discrepancies, assumptions. The agent probed
@@ -37,49 +46,68 @@ The prompt fixed the order, and the git history follows it one commit per logica
 5. Application, persistence, web and wiring, each with its tests (Testcontainers, contract validation,
    concurrency, ArchUnit).
 6. Coverage review with JaCoCo; two redundant tests removed.
-7. Review: the `code-reviewer` subagent ran over the full diff; its findings were fixed (below).
+7. Review: the `code-reviewer` subagent ran over the full diff; its findings were fixed.
 8. Documentation.
+9. Independent verification pass (below), with its own fixes and a second subagent review.
 
 ## What was AI-assisted, and why
 
 | Part | AI role | Human role |
 |---|---|---|
-| Requirements, priorities, constraints | none | Written by me in the prompt: they encode the evaluation criteria and banking judgement. |
-| Analysis, edge-case discovery | Agent read the code, ran probes, drafted `ANALYSIS.md` | Reviewed the discrepancies and assumptions. |
-| Tests (characterization, golden master, ITs) | Generated by the agent | Reviewed that each test asserts outcomes and fails for the right reason. |
-| Refactoring and new layers | Generated by the agent in small steps | Reviewed design choices against the prompt (no over-engineering, two endpoints). |
-| Review | `code-reviewer` subagent | Triaged the findings. |
-| Documentation | Drafted by the agent | Reviewed for accuracy. |
+| Requirements, priorities, constraints | none | Written by the author in the prompts: they encode the evaluation criteria and banking judgement. |
+| Analysis, edge-case discovery | Agent read the code, ran probes, drafted `ANALYSIS.md` | To be reviewed by the author. |
+| Tests (characterization, golden master, ITs) | Generated by the agent | To be reviewed by the author. |
+| Refactoring and new layers | Generated by the agent in small steps | To be reviewed by the author. |
+| Review and verification | `code-reviewer` subagent and the verification session | Prompts and acceptance criteria by the author. |
+| Documentation | Drafted by the agent | To be reviewed by the author. |
 
-Why: the kata rewards correctness under refactoring and disciplined process. An agent is fast at
+Human review: every line is mine to review before the live session.
+
+Why AI: the kata rewards correctness under refactoring and disciplined process. An agent is fast at
 the mechanical parts (boilerplate, test grids, wiring, documentation) and, when tied to explicit rules
-and a test oracle, cannot quietly drift on behaviour. The judgement calls stayed explicit in the prompt.
+and a test oracle, cannot quietly drift on behaviour. The judgement calls stayed explicit in the prompts.
 
 ## How the output was verified
 
-AI output was never trusted on its own word. Evidence, not claims:
+AI output was not trusted on its own word. Evidence, not claims:
 
 - **Golden master.** The refactored calculator is compared bit for bit with the verbatim legacy oracle
   over about 1.5 million cases (all plans plus unknown ones, days 0..800, three consecutive runs,
-  every cent from 0.00 to 2,000.00).
-- **Mutation checks.** Each safety test was run against a deliberately broken implementation and had
-  to fail:
+  every cent from 0.00 to 2,000.00). The oracle's method body was diffed against upstream `c4ea358`:
+  identical apart from the dropped `public` modifier.
+- **Mutation testing (PIT, `STRONGER` mutators) on the domain.** 26 mutants generated, 26 killed, none
+  survived. PIT was run temporarily and is not part of the build.
+- **Hand-made mutation checks.** Each safety test was run against a deliberately broken implementation
+  and had to fail:
   - rounding "fixed" to `BigDecimal.valueOf` → golden master fails (18.01 becomes 18.02);
-  - advisory lock removed → concurrency test fails (lost interest);
+  - advisory lock and `FOR UPDATE` both removed → concurrency test fails for 2 and 5 callers (either one
+    alone still serializes runs);
   - `@Transactional` removed from the posting → atomicity test fails;
   - `REPEATABLE READ` removed from GET → snapshot test fails;
-  - Spring annotation on a domain class → ArchUnit fails.
+  - migration `V2` removed → the out-of-range posting test fails;
+  - a Spring annotation on a domain class, or a persistence class using a web class → ArchUnit fails.
 - **Real infrastructure.** Integration tests run against PostgreSQL 16 in Testcontainers, never an
-  in-memory substitute. API responses are validated against `time-deposits.yaml`.
-- **Manual run.** The service was started with `docker compose` and the `local` profile, and both
-  endpoints were exercised with curl and Swagger UI; the balances were checked by hand
-  (e.g. 1,234,567.00 × 1% / 12 = 1,028.8058… → 1,028.81).
-- **Independent review.** The `code-reviewer` subagent found no blockers and six minor issues, all fixed:
-  - balances above ~9e13 lose cents in the double domain → schema `CHECK`;
-  - invalid `chunk-size` failed at runtime → validated at startup;
-  - inaccurate lock rationale, and no protection against another balance writer → corrected, `FOR UPDATE`;
-  - atomicity not proven → `BalanceUpdateAtomicityIT`;
-  - GET snapshot not proven → `ConsistentSnapshotIT`;
-  - one over-claiming test name → renamed.
-- **Build gate.** `./mvnw clean verify` from a clean state: all tests green, JaCoCo floor 95%
-  (actual ~99% lines, 100% branches).
+  in-memory substitute; the logs show a container started for each test context. API responses are
+  validated against `time-deposits.yaml`.
+- **Every commit green.** Each commit of the build history was checked out on its own and passed
+  `mvn test`.
+- **Load test.** 1,000,000 deposits and 2,000,000 withdrawals, `-Xmx256m`: the posting finished in ~26 s
+  with a 52 MB heap peak; GET-all first failed with `OutOfMemoryError`, was changed to stream page by
+  page, and then returned 180 MB of JSON in ~6 s with a 61 MB peak. Query counts came from
+  `pg_stat_statements` (see `java/README.md`, Scalability).
+- **Manual run.** The service was started exactly as `java/README.md` says (compose, `local` profile);
+  Swagger UI was opened in a headless browser, showed exactly two operations, and both were executed
+  from it (200, 204); the curl examples were run; every sample balance was recomputed by hand.
+- **Independent reviews.** The `code-reviewer` subagent reviewed the build (no blockers, six minor
+  findings, all fixed) and the verification fixes.
+- **Findings of the verification pass, all fixed:**
+  - the balance limit (9e13) was above the range in which the double domain posts exact cents
+    (2^44 ≈ 1.76e13) → migration `V2` (1e13) and end-to-end money-exactness tests;
+  - GET-all ran out of memory on 1M deposits → streamed page by page, contract unchanged;
+  - missing boundary days 29, 44 and 364 → added;
+  - the endpoint test only looked at the application's own handlers → it now lists every handler;
+  - concurrency tested with 2 callers only → 2 and 5;
+  - a wrong comment claimed row locks cannot serialize runs → corrected;
+  - Windows instructions (cmd, PowerShell `curl` alias) and a Swagger UI number-display quirk → documented.
+- **Build gate.** `./mvnw clean verify` from a fresh clone: all tests green with zero skipped,
+  JaCoCo floor 95% for lines and branches.

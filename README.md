@@ -5,9 +5,9 @@ The solution is in [`java/`](java/) (Java 17, Spring Boot 3.5, PostgreSQL, Flywa
 - [How to run it and trigger both endpoints from Swagger UI](java/README.md#run-it), with design decisions, assumptions, scalability and next steps: [`java/README.md`](java/README.md)
 - Analysis of the legacy code and README discrepancies: [`docs/ANALYSIS.md`](docs/ANALYSIS.md)
 - AI-assisted workflow, tools, rules files and verification: [`docs/AI_ASSISTED_DEVELOPMENT.md`](docs/AI_ASSISTED_DEVELOPMENT.md)
-- AI harness: [`CLAUDE.md`](CLAUDE.md), [`.claude/`](.claude/), [`docs/ai/initial-prompt.md`](docs/ai/initial-prompt.md)
+- AI harness: [`CLAUDE.md`](CLAUDE.md), [`.claude/`](.claude/), and the build and verification prompts in [`docs/ai/`](docs/ai/)
 
-Quick start (from `java/`, Docker running): `docker compose up -d`, then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`, then open http://localhost:8080/swagger-ui/index.html.
+Quick start (from `java/`, Docker running): `docker compose up -d`, then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`, then open http://localhost:8080/swagger-ui/index.html. Windows cmd and PowerShell variants are in [`java/README.md`](java/README.md#run-it).
 
 ---
 

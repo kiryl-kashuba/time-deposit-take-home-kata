@@ -36,10 +36,16 @@ All commands run from this `java/` directory.
    ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
    ```
 
-   On Windows PowerShell:
+   On Windows PowerShell (the quotes stop PowerShell from splitting the `-D` argument at the dots):
 
    ```powershell
    .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+   ```
+
+   On Windows cmd:
+
+   ```bat
+   mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local
    ```
 
 3. Stop it with `Ctrl+C`, then remove the database:
@@ -70,7 +76,11 @@ It displays the hand-written contract `src/main/resources/openapi/time-deposits.
    Deposit 2 (30 days), 4 (student after a year), 5 (premium at 45 days) and 7 (unknown plan) are unchanged.
 5. Executing the POST again credits another month (see [Assumptions](#assumptions)).
 
-The same with curl:
+Note: Swagger UI pretty-prints the response with JavaScript numbers, so it displays `1234567.00` as
+`1234567` and `250.50` as `250.5`. The response itself always carries two fraction digits; curl shows
+the raw body.
+
+The same with curl (bash, macOS, Linux, Git Bash, and Windows cmd, where `curl` is the built-in `curl.exe`):
 
 ```bash
 curl -s http://localhost:8080/time-deposits
@@ -78,6 +88,28 @@ curl -s http://localhost:8080/time-deposits
 
 ```bash
 curl -i -X POST http://localhost:8080/time-deposits/balance-updates
+```
+
+In Windows PowerShell 5.1, `curl` is an alias of `Invoke-WebRequest` and rejects these flags. Call
+`curl.exe` explicitly:
+
+```powershell
+curl.exe -s http://localhost:8080/time-deposits
+```
+
+```powershell
+curl.exe -i -X POST http://localhost:8080/time-deposits/balance-updates
+```
+
+or use the PowerShell cmdlets (note that `Invoke-RestMethod` parses the JSON into numbers and drops
+trailing zeros when it prints them):
+
+```powershell
+Invoke-RestMethod http://localhost:8080/time-deposits
+```
+
+```powershell
+Invoke-WebRequest -Method Post http://localhost:8080/time-deposits/balance-updates
 ```
 
 Response shape of `GET /time-deposits`:
@@ -102,18 +134,20 @@ Response shape of `GET /time-deposits`:
 ./mvnw clean verify
 ```
 
+On Windows: `mvnw.cmd clean verify` (cmd) or `.\mvnw.cmd clean verify` (PowerShell).
+
 Runs unit tests (Surefire), integration tests against PostgreSQL in Testcontainers (Failsafe, `*IT`),
 ArchUnit, and JaCoCo with a 95% line and branch floor (currently ~99% lines, 100% branches;
 report at `target/site/jacoco/index.html`). Docker must be running.
 
 | Test | What it proves |
 |---|---|
-| `TimeDepositCalculatorTest` | Characterization of the booked behaviour: days 30/31, 45/46, 365/366 for each plan, unknown and case-mismatched plans, zero balance, HALF_UP on the exact binary value (18.00 basic books 0.01, not 0.02), non-cent double sums, in-place mutation. Written before the refactoring. |
+| `TimeDepositCalculatorTest` | Characterization of the booked behaviour: days 29/30/31, 44/45/46, 364/365/366 for each plan, unknown and case-mismatched plans, zero balance, HALF_UP on the exact binary value (18.00 basic books 0.01, not 0.02), non-cent double sums, in-place mutation. Written before the refactoring. |
 | `TimeDepositCalculatorGoldenMasterTest` | Production calculator vs `LegacyTimeDepositCalculator` (verbatim copy of the original, test-only oracle): all plans plus unknown ones, days 0..800, fixed and seeded balances, three consecutive runs, and every cent from 0.00 to 2,000.00. Exact bit equality. |
 | `InterestPolicyExtensionTest` | A new plan is one class plus one registration; duplicate plan types are rejected. |
-| `UpdateAllBalancesServiceTest`, `GetAllTimeDepositsServiceTest` | Chunking and paging logic with in-memory fakes of the ports. |
+| `UpdateAllBalancesServiceTest`, `GetAllTimeDepositsServiceTest` | Chunking and paging logic with in-memory fakes of the ports; GET hands over each page before it reads the next. |
 | `PersistenceAdapterIT` | Real schema: keyset chunks over 2,503 rows (1000/1000/503), one batch statement per chunk, cent rounding on write, two queries per GET page (no N+1), the advisory lock blocks a second transaction until the first ends. |
-| `TimeDepositApiIT` | Whole app over HTTP: responses validated against the OpenAPI contract, exact JSON shape, two fraction digits on the wire, update-then-get values, two POSTs credit twice, exactly two endpoints, Swagger UI shows the contract. |
+| `TimeDepositApiIT` | Whole app over HTTP: responses validated against the OpenAPI contract, exact JSON shape, two fraction digits on the wire, update-then-get values, money exact to the cent through posting, database and JSON (0.10, 1.37, 1234567.89, 9999999999999.99, ...), a posting that would leave the exact range is rejected as a whole, two POSTs credit twice, the complete list of registered handlers (exactly two endpoints), Swagger UI shows the contract. |
 | `BalanceUpdateConcurrencyIT` | 2 and 5 simultaneous POSTs give exactly the same balances as the same number of sequential POSTs. |
 | `BalanceUpdateAtomicityIT` | A failure in the third chunk leaves every balance unchanged. |
 | `ConsistentSnapshotIT` | A posting committed between two GET pages is not visible in that GET. |
@@ -122,7 +156,8 @@ report at `target/site/jacoco/index.html`). Docker must be running.
 Every safety test was checked to fail when the guarantee it protects is removed: rounding
 "fixed" to `BigDecimal.valueOf`, advisory lock and `FOR UPDATE` both removed (either one alone still
 serializes runs, see Design decisions), `@Transactional` removed,
-`REPEATABLE READ` removed, a Spring annotation added to the domain.
+`REPEATABLE READ` removed, migration `V2` removed, a Spring annotation added to the domain. PIT
+mutation testing on the domain (run once, not part of the build) killed 26 of 26 mutants.
 
 ## Architecture
 
@@ -133,6 +168,7 @@ flowchart LR
     subgraph web["adapter.in.web"]
         api["TimeDepositsApi<br/>(generated from time-deposits.yaml)"]
         ctrl[TimeDepositController]
+        stream["TimeDepositJsonArray<br/>(streams the GET body)"]
     end
 
     subgraph app["application"]
@@ -160,6 +196,7 @@ flowchart LR
     client --> ctrl
     ctrl -. implements .-> api
     ctrl --> inports
+    ctrl --> stream --> inports
     services -. implements .-> inports
     services --> outports
     services --> calc
@@ -284,6 +321,9 @@ Each one also appears as a comment where it matters in the code.
 13. **Database names are snake_case** (mapping above).
 14. **Invalid input is not handled** (out of scope). `NOT NULL` columns keep null plan types and
     balances out of the database.
+15. **Documentation routes are not endpoints.** springdoc's Swagger UI and API-docs routes and Spring
+    Boot's `/error` are documentation and framework plumbing; the two business endpoints are the only
+    others, and `TimeDepositApiIT` fails if any handler is added.
 
 ## Scalability
 
