@@ -16,7 +16,10 @@ public final class InterestPolicyRegistry {
                 .collect(Collectors.toUnmodifiableMap(InterestPolicy::planType, Function.identity()));
     }
 
-    /** Unknown plan types earn no interest and keep their balance, as in the legacy code. */
+    /**
+     * Unknown plan types earn no interest and keep their balance, as in the legacy code.
+     * A null plan type is invalid input (out of scope); the NOT NULL column keeps it out of the database.
+     */
     double monthlyInterest(TimeDeposit deposit) {
         InterestPolicy policy = policiesByPlanType.get(deposit.getPlanType());
         return policy == null ? 0 : policy.monthlyInterest(deposit);

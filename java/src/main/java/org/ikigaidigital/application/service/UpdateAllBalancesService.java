@@ -12,6 +12,9 @@ import java.util.List;
  * Interest posting over the whole portfolio in bounded memory: deposits are read in
  * keyset-paginated chunks, priced by the unchanged {@link TimeDepositCalculator} and
  * written back in batches.
+ * <p>
+ * Assumptions: {@code days} is supplied data and is not incremented by a run (the legacy calculator
+ * does not age deposits); withdrawals are not read here because no current interest rule uses them.
  */
 public class UpdateAllBalancesService implements UpdateAllBalancesUseCase {
 

@@ -9,6 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Assumption: the README schema describes one list, so the whole portfolio is returned as one array,
+ * read page by page with bounded queries. Streaming or cursor pagination is the documented next step.
+ */
 public class GetAllTimeDepositsService implements GetAllTimeDepositsUseCase {
 
     private final TimeDepositReadRepository repository;
