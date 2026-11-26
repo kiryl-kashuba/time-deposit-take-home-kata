@@ -32,9 +32,9 @@ class TimeDepositCalculatorTest {
 
         @ParameterizedTest(name = "{0} plan at {1} days keeps 1000.00")
         @CsvSource({
-                "basic,   0", "basic,   30",
-                "student, 0", "student, 30",
-                "premium, 0", "premium, 30"
+                "basic,   0", "basic,   29", "basic,   30",
+                "student, 0", "student, 29", "student, 30",
+                "premium, 0", "premium, 29", "premium, 30"
         })
         void noInterestUpToDay30(String planType, int days) {
             assertThat(balanceAfterUpdate(planType, 1000.00, days)).isEqualTo(1000.00);
@@ -47,6 +47,7 @@ class TimeDepositCalculatorTest {
 
         @ParameterizedTest(name = "basic at {0} days -> {1}")
         @CsvSource({
+                "29,  1000.00",
                 "30,  1000.00",
                 "31,  1000.83",
                 "45,  1000.83",
@@ -71,10 +72,12 @@ class TimeDepositCalculatorTest {
 
         @ParameterizedTest(name = "student at {0} days -> {1}")
         @CsvSource({
+                "29,  1000.00",
                 "30,  1000.00",
                 "31,  1002.50",
                 "45,  1002.50",
                 "46,  1002.50",
+                "364, 1002.50",
                 "365, 1002.50",
                 "366, 1000.00",
                 "800, 1000.00"
@@ -90,8 +93,10 @@ class TimeDepositCalculatorTest {
 
         @ParameterizedTest(name = "premium at {0} days -> {1}")
         @CsvSource({
+                "29,  1000.00",
                 "30,  1000.00",
                 "31,  1000.00",
+                "44,  1000.00",
                 "45,  1000.00",
                 "46,  1004.17",
                 "365, 1004.17",
