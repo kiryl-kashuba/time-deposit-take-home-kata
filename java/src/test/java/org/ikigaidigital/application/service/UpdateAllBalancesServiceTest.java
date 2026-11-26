@@ -36,7 +36,7 @@ class UpdateAllBalancesServiceTest {
     }
 
     @Test
-    void neverHoldsMoreThanOneChunkInMemory() {
+    void readsInChunksOfTheConfiguredSize() {
         IntStream.rangeClosed(1, 10).forEach(id -> repository.save(sampleDeposit(id)));
 
         service.updateAllBalances();
