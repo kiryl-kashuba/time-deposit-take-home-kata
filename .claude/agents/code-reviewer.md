@@ -22,7 +22,8 @@ touched file in full. Read `CLAUDE.md` first: its rules are the acceptance crite
    - `BigDecimal`/`DECIMAL(19,2)` at every boundary; no `float`/`double` in schema or JSON.
      Conversions use scale 2 and `HALF_UP` with a comment saying why.
    - Update-all is atomic (single transaction) and serialized (`pg_advisory_xact_lock`
-     taken inside that transaction, before the first read). No lost updates.
+     taken inside that transaction, before the first read; chunks read `FOR UPDATE`). No lost updates.
+   - Balances stay below 1e13 (migration `V2`), the range in which the double domain posts exact cents.
    - GET reads one consistent snapshot (no mix of pre- and post-posting balances).
 
 2. Scalability
@@ -30,6 +31,7 @@ touched file in full. Read `CLAUDE.md` first: its rules are the acceptance crite
    - 30-day rule exists exactly once.
    - No query that loads the whole table; keyset pagination on `id`; JDBC batch writes;
      no N+1 on withdrawals; index on `withdrawals.time_deposit_id`.
+   - Nothing collects the whole portfolio in memory: GET streams the JSON array page by page.
 
 3. Hexagonal boundaries and SOLID
    - Domain (`org.ikigaidigital`, exact package) has no Spring/JDBC/Jackson imports.

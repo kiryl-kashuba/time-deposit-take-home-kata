@@ -1,12 +1,15 @@
 # CLAUDE.md — project rules for AI agents
 
 This repository is a fork of the ikigai-digital "Time Deposit Refactoring Kata".
-The solution lives in `java/` only. The full originating prompt is in
-`docs/ai/initial-prompt.md`; this file is the distilled, always-loaded rule set.
+The solution lives in `java/` only. The originating prompts are in `docs/ai/`
+(`initial-prompt.md` for the build, `verification-prompt.md` for the verification pass);
+this file is the distilled, always-loaded rule set.
 
 ## Hard constraints (never violate)
 - Work only in `java/`. Never touch `csharp/`, `kotlin/`, `python/`, `typescript/`.
-- Exactly TWO REST endpoints: `GET /time-deposits` and `POST /time-deposits/balance-updates`.
+- Exactly TWO REST endpoints: `GET /time-deposits` and `POST /time-deposits/balance-updates`
+  (springdoc documentation routes and Spring Boot's `/error` are not business endpoints;
+  `TimeDepositApiIT` lists every registered handler).
 - `org.ikigaidigital.TimeDeposit`: keep package, name, constructor, getters and setter. No withdrawals on it.
 - `org.ikigaidigital.TimeDepositCalculator`: keep package, no-arg constructor and
   `updateBalance(List<TimeDeposit>)`. Observable behaviour must stay bit-for-bit identical
@@ -24,8 +27,10 @@ The solution lives in `java/` only. The full originating prompt is in
 - Interest rules (from code, which wins over README text): no interest while `days <= 30`;
   basic 1%; student 3% only while `days < 366`; premium 5% only when `days > 45`;
   unknown plan type (case-sensitive) earns nothing. Monthly = annual rate / 12.
-- Update-all is a posting: one transaction plus `pg_advisory_xact_lock`, so it is atomic
-  and concurrent runs serialize. Calling it twice credits twice (documented assumption).
+- Update-all is a posting: one transaction plus `pg_advisory_xact_lock`, chunks read with
+  `FOR UPDATE`, so it is atomic and concurrent runs serialize. Calling it twice credits twice
+  (documented assumption).
+- |balance| < 1e13 (migration `V2`): below 2^44 the double domain posts exact cents; never raise it.
 
 ## Scalability rules
 - One `InterestPolicy` per plan, registered in `DefaultInterestPolicies`.
@@ -34,6 +39,7 @@ The solution lives in `java/` only. The full originating prompt is in
 - Update-all processes keyset-paginated chunks (`time-deposits.chunk-size`, default 1000),
   calls `updateBalance` per chunk and writes with JDBC batch updates. Never load the whole table.
 - GET-all uses a fixed number of queries per page (deposits, then withdrawals `IN (...)`). No N+1.
+  The JSON array is streamed page by page (`TimeDepositJsonArray`); never collect the portfolio in memory.
 
 ## Architecture
 - Domain: `org.ikigaidigital` (exact package). Plain Java only: no Spring, no JDBC, no Jackson.
