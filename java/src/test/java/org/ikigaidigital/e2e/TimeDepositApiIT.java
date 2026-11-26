@@ -11,6 +11,7 @@ import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
@@ -100,6 +101,8 @@ class TimeDepositApiIT extends ApiTestSupport {
         insertDeposit(6, "basic", "9000000000000.00", 31);
         insertDeposit(7, "gold", "9999999999999.99", 100);
         insertDeposit(8, "premium", "9999999999999.99", 30);
+        // just below the 1e13 limit, with interest: 9876543210987.65 * 0.05 / 12 = 41152263379.1152... -> .12
+        insertDeposit(9, "premium", "9876543210987.65", 100);
 
         updateAllBalances();
 
@@ -112,19 +115,33 @@ class TimeDepositApiIT extends ApiTestSupport {
                 new BigDecimal("1235596.70"),
                 new BigDecimal("9007500000000.00"),
                 new BigDecimal("9999999999999.99"),
-                new BigDecimal("9999999999999.99"));
+                new BigDecimal("9999999999999.99"),
+                new BigDecimal("9917695474366.77"));
         assertThat(json).contains("\"balance\":0.10", "\"balance\":1235596.70", "\"balance\":9999999999999.99");
         assertThat(storedBalances()).isEqualTo(parse(json).stream().map(TimeDepositDto::getBalance).toList());
     }
 
     @Test
-    void aPostingThatWouldLeaveTheExactRangeIsRejectedAsAWhole() {
-        insertDeposit(1, "basic", "1000.00", 31);
-        insertDeposit(2, "basic", "9999999999999.99", 31);
+    void theSchemaRejectsBalancesOutsideTheExactPostingRange() {
+        insertDeposit(1, "basic", "9999999999999.99", 31);
+
+        assertThatExceptionOfType(DataIntegrityViolationException.class)
+                .isThrownBy(() -> jdbc.sql("UPDATE time_deposits SET balance = 10000000000000.00 WHERE id = 1").update())
+                .withMessageContaining("time_deposits_balance_exact_in_double");
+    }
+
+    @Test
+    void aPostingThatWouldLeaveTheExactRangeInALaterChunkIsRejectedAsAWhole() {
+        for (int id = 1; id <= 149; id++) {
+            insertDeposit(id, "basic", "1000.00", 31);
+        }
+        insertDeposit(150, "basic", "9999999999999.99", 31);
 
         assertThatExceptionOfType(HttpServerErrorException.class).isThrownBy(this::updateAllBalances);
 
-        assertThat(storedBalances()).containsExactly(new BigDecimal("1000.00"), new BigDecimal("9999999999999.99"));
+        assertThat(storedBalances()).hasSize(150)
+                .as("chunk 1 (ids 1-100) was written before chunk 2 failed, and was rolled back")
+                .containsOnly(new BigDecimal("1000.00"), new BigDecimal("9999999999999.99"));
     }
 
     @Test

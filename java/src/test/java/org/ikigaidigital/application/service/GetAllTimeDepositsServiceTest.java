@@ -35,7 +35,7 @@ class GetAllTimeDepositsServiceTest {
     }
 
     @Test
-    void handsOverEachPageBeforeReadingTheNextSoOnlyOnePageIsHeldInMemory() {
+    void handsOverEachPageBeforeReadingTheNext() {
         new GetAllTimeDepositsService(repository, 2).forEachTimeDeposit(view -> events.add("deposit " + view.id()));
 
         assertThat(events).containsExactly(
