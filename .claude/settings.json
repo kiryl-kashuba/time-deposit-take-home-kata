@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(./mvnw:*)",
+      "Bash(mvnw:*)",
+      "Bash(mvnw.cmd:*)",
+      "Bash(cd java && ./mvnw:*)",
+      "Bash(git:*)",
+      "Bash(docker:*)",
+      "Bash(docker compose:*)"
+    ],
+    "deny": [
+      "Bash(git push upstream:*)",
+      "Bash(git push https://github.com/ikigai-digital/*)",
+      "Edit(csharp/**)",
+      "Edit(kotlin/**)",
+      "Edit(python/**)",
+      "Edit(typescript/**)"
+    ]
+  }
+}
