@@ -6,6 +6,8 @@ import com.atlassian.oai.validator.model.SimpleResponse;
 import org.ikigaidigital.adapter.in.web.api.model.TimeDepositDto;
 import org.ikigaidigital.adapter.in.web.api.model.WithdrawalDto;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,9 +20,11 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 class TimeDepositApiIT extends ApiTestSupport {
 
@@ -54,12 +58,31 @@ class TimeDepositApiIT extends ApiTestSupport {
                 .contains("\"balance\":1234567.00", "\"amount\":500.00", "\"balance\":5000.50");
     }
 
-    @Test
-    void getOfAnEmptyPortfolioIsAnEmptyArray() {
+    /**
+     * The GET body is streamed page by page (page size 100 in these tests): it must be one valid JSON
+     * array, in id order, with every withdrawal attached to its own deposit across page boundaries.
+     */
+    @ParameterizedTest(name = "{0} deposits")
+    @ValueSource(ints = {0, 1, 100, 101, 250})
+    void getStreamsOneValidArrayWithEachWithdrawalOnItsOwnDepositAcrossPageBoundaries(int deposits) throws Exception {
+        for (int id = 1; id <= deposits; id++) {
+            insertDeposit(id, "basic", "100.00", 10);
+            if (id % 3 != 0) {
+                insertWithdrawal(id, id, id + ".50", LocalDate.of(2024, 1, 1));
+            }
+        }
+
         ResponseEntity<String> response = getAllTimeDeposits();
 
         assertConformsToContract("/time-deposits", Request.Method.GET, response);
-        assertThat(response.getBody()).isEqualTo("[]");
+        List<TimeDepositDto> body = parse(response.getBody());
+        assertThat(body).extracting(TimeDepositDto::getId)
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, deposits).boxed().toList());
+        assertThat(body).allSatisfy(deposit -> assertThat(deposit.getWithdrawals())
+                .extracting(WithdrawalDto::getId, WithdrawalDto::getAmount)
+                .containsExactlyElementsOf(deposit.getId() % 3 == 0
+                        ? List.of()
+                        : List.of(tuple(deposit.getId(), new BigDecimal(deposit.getId() + ".50")))));
     }
 
     @Test
