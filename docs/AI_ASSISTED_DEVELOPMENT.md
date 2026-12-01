@@ -84,7 +84,7 @@ AI output was not trusted on its own word. Evidence, not claims:
     alone still serializes runs);
   - `@Transactional` removed from the posting → atomicity test fails;
   - `REPEATABLE READ` removed from GET → snapshot test fails;
-  - migration `V2` removed → the out-of-range posting test fails;
+  - the balance `CHECK` removed → the out-of-range posting test fails;
   - a Spring annotation on a domain class, or a persistence class using a web class → ArchUnit fails.
 - **Real infrastructure.** Integration tests run against PostgreSQL 16 in Testcontainers, never an
   in-memory substitute; the logs show a container started for each test context. API responses are
@@ -104,10 +104,11 @@ AI output was not trusted on its own word. Evidence, not claims:
   mitigations; `/v3/api-docs` had started to describe the GET body wrongly and now serves the
   hand-written contract; read-path failures are logged at `ERROR`; the balance-limit tests now prove a
   later-chunk rollback and the constraint itself, and post interest near the limit; a stale coverage
-  figure, a missing runbook for migration `V2` and an over-claiming test name were fixed.
+  figure, a missing runbook for the balance-limit migration and an over-claiming test name were fixed.
 - **Findings of the verification pass, all fixed:**
   - the balance limit (9e13) was above the range in which the double domain posts exact cents
-    (2^44 ≈ 1.76e13) → migration `V2` (1e13) and end-to-end money-exactness tests;
+    (2^44 ≈ 1.76e13) → limit 1e13 (first as a migration `V2`, later folded into `V1`, since nothing
+    had been deployed), `ExactPostingRangeTest` and end-to-end money-exactness tests;
   - GET-all ran out of memory on 1M deposits → streamed page by page, contract unchanged;
   - missing boundary days 29, 44 and 364 → added;
   - the endpoint test only looked at the application's own handlers → it now lists every handler;

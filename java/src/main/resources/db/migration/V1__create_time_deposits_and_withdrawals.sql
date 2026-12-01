@@ -8,9 +8,12 @@ CREATE TABLE time_deposits
     plan_type VARCHAR(50)    NOT NULL,
     days      INTEGER        NOT NULL,
     balance   DECIMAL(19, 2) NOT NULL,
-    -- The legacy domain computes in double, which holds every cent exactly only below ~9.007e13.
-    -- Larger balances would silently lose cents on a posting, so they are rejected instead.
-    CONSTRAINT time_deposits_balance_fits_double CHECK (abs(balance) < 90000000000000)
+    -- The legacy domain computes in double. Below 2^44 (~1.76e13) the stored balance is always the exact
+    -- decimal "balance + booked interest": the double steps there are at most 2^-9, so the errors of the
+    -- balance, the interest and their sum stay under 0.003, below half a cent (ExactPostingRangeTest).
+    -- Above it a posting can be stored a cent off. 1e13 keeps a margin; a posting that would cross it
+    -- fails and rolls back as a whole instead of storing a wrong cent.
+    CONSTRAINT time_deposits_balance_exact_in_double CHECK (abs(balance) < 10000000000000)
 );
 
 CREATE TABLE withdrawals

@@ -31,7 +31,7 @@ this file is the distilled, always-loaded rule set.
   `FOR NO KEY UPDATE` (never `FOR UPDATE`: it blocks withdrawal inserts through the FK check),
   so it is atomic and concurrent runs serialize. Calling it twice credits twice
   (documented assumption).
-- |balance| < 1e13 (migration `V2`): below 2^44 the double domain posts exact cents; never raise it.
+- |balance| < 1e13 (CHECK in migration `V1`): below 2^44 the double domain posts exact cents; never raise it.
 
 ## Scalability rules
 - One `InterestPolicy` per plan, registered in `DefaultInterestPolicies`.

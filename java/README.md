@@ -158,7 +158,7 @@ report at `target/site/jacoco/index.html`). Docker must be running.
 Every safety test was checked to fail when the guarantee it protects is removed: rounding
 "fixed" to `BigDecimal.valueOf`, advisory lock and row locks both removed (either one alone still
 serializes runs, see Design decisions), `@Transactional` removed,
-`REPEATABLE READ` removed, migration `V2` removed, a Spring annotation added to the domain. PIT
+`REPEATABLE READ` removed, the balance `CHECK` removed, a Spring annotation added to the domain. PIT
 mutation testing on the domain (run once, not part of the build) killed 26 of 26 mutants.
 
 ## Architecture
@@ -320,9 +320,10 @@ Each one also appears as a comment where it matters in the code.
    financial posting.
 10. **Money has two fraction digits** (`DECIMAL(19,2)`); stored balances are rounded HALF_UP to cents.
 11. **|balance| stays below 10¹³ (10 trillion).** The legacy `double` arithmetic posts exact cents
-    only below 2⁴⁴ ≈ 1.76 × 10¹³ (measured: 0 mismatches in 10 million random postings below 2⁴⁴,
-    mismatches above it). Migration `V2` rejects larger balances, so a posting that would cross the
-    limit fails and rolls back as a whole instead of storing a wrong cent.
+    only below 2⁴⁴ ≈ 1.76 × 10¹³: there the double steps are at most 2⁻⁹, so the combined error stays
+    under 0.003, below half a cent (`ExactPostingRangeTest`; measured 0 of 3 million random postings
+    off below 2⁴⁴, 15% off in [2⁴⁵, 2⁴⁶)). A `CHECK` in the schema rejects larger balances, so a posting
+    that would cross the limit fails and rolls back as a whole instead of storing a wrong cent.
 12. **GET returns one JSON array** of all deposits, as the README schema implies (no pagination).
     It is streamed page by page, so memory does not grow with the portfolio.
 13. **Database names are snake_case** (mapping above).
@@ -387,11 +388,9 @@ Each one also appears as a comment where it matters in the code.
   set `idle_in_transaction_session_timeout`. The real fix is cursor pagination in the contract
   (`?after=<id>&limit=`), which keeps every response and transaction short; it changes the contract, so
   it was not made here.
-- **The 1e13 balance limit.** Migration `V2` validates every existing row while it holds a table lock;
-  if any balance is already at or above 1e13 the migration, and so the start-up, fails. Before deploying,
-  check `SELECT count(*) FROM time_deposits WHERE abs(balance) >= 1e13` (must be 0). In operation, once a
-  single deposit would cross the limit, every monthly posting fails as a whole until someone intervenes;
-  alert on balances approaching it. The lasting fix is the decimal domain described above.
+- **The 1e13 balance limit.** Once a single deposit would cross it, every monthly posting fails as a
+  whole until someone intervenes; alert on balances approaching it. The lasting fix is the decimal domain
+  described above.
 - **`days` is static.** A real system would derive it from an opening date and a value date.
 - Not in scope: authentication, input validation, observability (metrics on run duration and row
   counts), and a scheduler for the monthly run.
