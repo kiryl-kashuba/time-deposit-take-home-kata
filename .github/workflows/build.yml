@@ -1,0 +1,40 @@
+name: build
+
+on:
+  push:
+    branches: [main, review-fixes]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux - full verify (unit + Testcontainers ITs)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: ./mvnw -B clean verify
+
+  windows:
+    # GitHub's Windows runners cannot run Linux containers, so the PostgreSQL ITs run on Linux only.
+    name: Windows - mvnw.cmd build and unit tests
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: java
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: mvnw.cmd -B clean test
