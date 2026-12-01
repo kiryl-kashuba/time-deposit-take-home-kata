@@ -4,6 +4,20 @@ Spring Boot 3.5 service (Java 17) for the XA Bank time deposit kata: two REST en
 PostgreSQL with Flyway, a contract-first OpenAPI API, and the legacy interest calculator
 refactored into pluggable policies **without changing a single booked cent**.
 
+**At a glance (the five-minute version)**
+
+- **Run:** `docker compose up -d`, then `./mvnw spring-boot:run -Dspring-boot.run.profiles=local`, then
+  open http://localhost:8080/swagger-ui/index.html. Windows variants are in [Run it](#run-it).
+- **Behaviour unchanged:** `TimeDeposit` and the `updateBalance` signature are untouched; a golden
+  master compares the refactored calculator bit for bit with a verbatim copy of the original.
+- **Extensible:** one `InterestPolicy` per plan, registered in `DefaultInterestPolicies`; the 30-day rule
+  is a decorator written once. A new plan is one class plus one line.
+- **Scales:** keyset chunks and JDBC batches for the posting, two queries per page and a streamed array
+  for GET; measured flat memory with 1,000,000 deposits ([Scalability](#scalability)).
+- **Safe posting:** one transaction (all or nothing), runs serialized, withdrawals not blocked; calling
+  it twice credits twice by design ([Assumptions](#assumptions)).
+- **Trade-offs and next steps:** [Known limitations and next steps](#known-limitations-and-next-steps).
+
 - [Prerequisites](#prerequisites)
 - [Run it](#run-it)
 - [Trigger the endpoints from Swagger UI](#trigger-the-endpoints-from-swagger-ui)
@@ -356,14 +370,30 @@ Each one also appears as a comment where it matters in the code.
 
   | Call | Result | Time | Peak heap | Statements |
   |---|---|---|---|---|
-  | `POST /time-deposits/balance-updates` | 204 | ~26 s | 52 MB | 1 advisory lock, 1,001 keyset `SELECT ... FOR UPDATE` (measured before the switch to `FOR NO KEY UPDATE`), 1,000,000 `UPDATE`s sent in 1,000 JDBC batches |
+  | `POST /time-deposits/balance-updates` | 204 | 26–32 s | 53 MB | 1 advisory lock, 1,001 keyset `SELECT ... FOR NO KEY UPDATE`, 1,000,000 `UPDATE`s sent in 1,000 JDBC batches; ~250 MB of WAL and 1,000,000 dead row versions per run |
   | `GET /time-deposits` (180 MB of JSON) | 200 | ~6 s, first byte after 75 ms | 61 MB | 1,001 deposit pages + 1,000 withdrawal queries |
 
   Before streaming, the same GET failed with `OutOfMemoryError` (HTTP 500) because the whole
   portfolio was materialised twice (read models, then DTOs).
-- Trade-off: atomicity means one transaction for the whole posting. With millions of rows it holds row
-  locks and produces WAL until commit; that is the price of "all or nothing" and is acceptable for a
-  monthly batch. A production design with partitioned, resumable runs is described below.
+- **Trade-off: one transaction for the whole posting.** It is what makes the run "all or nothing", and it
+  is acceptable for a monthly batch of a few million deposits, but its costs grow linearly:
+  - every processed deposit stays row-locked until the end (locks live in the row headers, so memory is
+    not the issue). Withdrawals are not blocked (`FOR NO KEY UPDATE`), but any other balance writer
+    waits for the whole run;
+  - ~250 MB of WAL per million deposits, shipped to replicas as one burst at commit;
+  - the open transaction holds back vacuum for the whole database while it runs, and leaves a million
+    dead row versions per million deposits to clean afterwards;
+  - the POST is synchronous: ~30 s per million deposits, so at tens of millions it outlives typical HTTP
+    and proxy timeouts, while the server keeps working and commits on its own;
+  - a failure at 90% rolls back everything, and the next run starts from zero.
+  The production design is a posting ledger keyed by (deposit, accrual period): each chunk commits its
+  postings and balances together, a rerun skips what is already posted (idempotent and resumable), and
+  the run becomes an asynchronous job with its own status resource. That needs a third endpoint, which
+  the README rules out, so it is described here and not built.
+- **A second POST waits.** `pg_advisory_xact_lock` makes a concurrent POST wait for the whole running
+  posting (measured: ~60 s for a second POST started 9 s into a 1M-deposit run) and then credit another
+  month, which is the documented "serialized, credits twice" behaviour. The alternative for an API that
+  should refuse instead of queue is `pg_try_advisory_xact_lock` with `409 Conflict`.
 
 ## Known limitations and next steps
 
