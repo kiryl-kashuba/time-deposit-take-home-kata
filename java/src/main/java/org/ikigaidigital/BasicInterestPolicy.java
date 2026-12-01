@@ -1,8 +1,6 @@
 package org.ikigaidigital;
 
-/** Basic plan: 1% a year, credited monthly. */
 public final class BasicInterestPolicy implements InterestPolicy {
-
     private static final double ANNUAL_RATE = 0.01;
 
     @Override

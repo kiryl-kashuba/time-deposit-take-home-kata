@@ -11,15 +11,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.io.IOException;
 import java.io.InputStream;
 
-/**
- * The hand-written contract is the only API document: it is served raw at /openapi/time-deposits.yaml
- * (shown by Swagger UI) and, through this OpenAPI bean, at springdoc's /v3/api-docs. springdoc's own
- * scanning of the controllers is switched off (springdoc.packages-to-exclude), because a document
- * derived from code cannot describe the streamed GET body and would contradict the contract.
- */
 @Configuration
 class OpenApiContractWebConfig implements WebMvcConfigurer {
-
     private static final String CONTRACT = "openapi/time-deposits.yaml";
 
     @Override

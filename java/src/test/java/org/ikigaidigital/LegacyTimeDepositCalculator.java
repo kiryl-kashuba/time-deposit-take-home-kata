@@ -4,11 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
-/**
- * TEST ORACLE. Verbatim copy of the original {@code TimeDepositCalculator.updateBalance}
- * from upstream commit c4ea358, kept only so the golden-master test can prove the
- * refactored production calculator is bit-for-bit identical. Never change this file.
- */
+// Test oracle: verbatim copy of the original algorithm (upstream c4ea358). Never change it.
 final class LegacyTimeDepositCalculator {
     void updateBalance(List<TimeDeposit> xs) {
         for (int i = 0; i < xs.size(); i++) {

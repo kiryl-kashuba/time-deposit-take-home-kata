@@ -8,14 +8,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-/**
- * Dependencies point inward. The domain is the exact package {@code org.ikigaidigital}
- * (a pattern without ".." does not include sub-packages), because moving
- * {@code TimeDeposit} and {@code TimeDepositCalculator} would be a breaking change.
- */
 @AnalyzeClasses(packages = "org.ikigaidigital", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
-
     private static final String DOMAIN = "org.ikigaidigital";
     private static final String APPLICATION = "org.ikigaidigital.application..";
     private static final String WEB_ADAPTER = "org.ikigaidigital.adapter.in..";

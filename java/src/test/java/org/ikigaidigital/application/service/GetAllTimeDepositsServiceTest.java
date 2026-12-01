@@ -14,7 +14,6 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GetAllTimeDepositsServiceTest {
-
     private final List<TimeDepositView> stored = IntStream.rangeClosed(1, 5)
             .mapToObj(id -> new TimeDepositView(id, "basic", new BigDecimal("100.00"), 40,
                     List.of(new WithdrawalView(id * 10, new BigDecimal("1.50"), LocalDate.of(2024, 1, id)))))

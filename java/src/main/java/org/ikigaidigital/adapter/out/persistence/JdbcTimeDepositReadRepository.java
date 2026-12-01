@@ -13,10 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/** Two queries per page, whatever the page size: deposits, then all their withdrawals. */
 @Repository
 class JdbcTimeDepositReadRepository implements TimeDepositReadRepository {
-
     private final NamedParameterJdbcTemplate jdbc;
 
     JdbcTimeDepositReadRepository(NamedParameterJdbcTemplate jdbc) {

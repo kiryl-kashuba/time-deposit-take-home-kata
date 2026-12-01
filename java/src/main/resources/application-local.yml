@@ -1,4 +1,3 @@
 spring:
   flyway:
-    # sample data is loaded only in the local profile, never by the base migrations
     locations: classpath:db/migration,classpath:db/sample

@@ -10,11 +10,8 @@ import org.ikigaidigital.application.service.UpdateAllBalancesService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Wires the framework-free domain and application layers into Spring. */
 @Configuration
 class ApplicationConfiguration {
-
-    /** The same default policy set as {@code new TimeDepositCalculator()} everywhere else. */
     @Bean
     TimeDepositCalculator timeDepositCalculator() {
         return new TimeDepositCalculator();

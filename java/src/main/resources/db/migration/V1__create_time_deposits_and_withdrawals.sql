@@ -1,6 +1,3 @@
--- README tables in PostgreSQL snake_case: timeDeposits -> time_deposits, planType -> plan_type,
--- timeDepositId -> time_deposit_id. Unquoted camelCase would be folded to lowercase anyway.
--- Money is DECIMAL(19,2): never a floating-point column.
 
 CREATE TABLE time_deposits
 (
@@ -8,12 +5,7 @@ CREATE TABLE time_deposits
     plan_type VARCHAR(50)    NOT NULL,
     days      INTEGER        NOT NULL,
     balance   DECIMAL(19, 2) NOT NULL,
-    -- The legacy domain computes in double. Below 2^44 (~1.76e13) the stored balance is always the exact
-    -- decimal "balance + booked interest": the double steps there are at most 2^-9, so the errors of the
-    -- balance, the interest, their sum and the final decimal conversion (each at most half a step) stay
-    -- under 0.004, below half a cent (ExactPostingRangeTest). From 2^44 on a posting can be stored a cent
-    -- off. 1e13 keeps a margin, so even balance + interest stays below 2^44; a posting that would cross
-    -- the limit fails and rolls back as a whole instead of storing a wrong cent.
+    -- Below 2^44 the legacy double arithmetic posts exact cents; 1e13 keeps a margin.
     CONSTRAINT time_deposits_balance_exact_in_double CHECK (abs(balance) < 10000000000000)
 );
 
@@ -24,6 +16,4 @@ CREATE TABLE withdrawals
     amount          DECIMAL(19, 2) NOT NULL,
     date            DATE           NOT NULL
 );
-
--- Withdrawals are always loaded by deposit id (GET reads them with time_deposit_id IN (...)).
 CREATE INDEX idx_withdrawals_time_deposit_id ON withdrawals (time_deposit_id);

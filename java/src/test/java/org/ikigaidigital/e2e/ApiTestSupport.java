@@ -16,13 +16,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-/** The whole application over HTTP, against PostgreSQL in Testcontainers. Small chunks force paging. */
 @SpringBootTest(classes = TimeDepositApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "time-deposits.chunk-size=100")
 @Import(TestcontainersConfiguration.class)
 abstract class ApiTestSupport {
-
     @LocalServerPort
     private int port;
 

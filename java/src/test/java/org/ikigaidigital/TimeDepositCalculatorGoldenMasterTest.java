@@ -10,12 +10,7 @@ import java.util.stream.DoubleStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Golden master: the production calculator must produce exactly the same doubles
- * (compared bit by bit) as the verbatim legacy oracle, over a deterministic grid.
- */
 class TimeDepositCalculatorGoldenMasterTest {
-
     private static final List<String> PLAN_TYPES = List.of("basic", "student", "premium", "gold", "Basic");
     private static final int MAX_DAYS = 800;
     private static final long SEED = 20_241_126L;
@@ -66,7 +61,7 @@ class TimeDepositCalculatorGoldenMasterTest {
     private static double[] balances() {
         double[] fixed = {0.00, 0.01, 0.99, 1.00, 1.37, 6.00, 6.02, 18.00, 99.99, 1000.00,
                 12_345.67, 1_234_567.00, 9_999_999.99, 1_000_000_000.00, 99_999_999_999_999.99,
-                // adversarial: binary fractions, signed zero, negatives, the schema limit and 2^44
+
                 0.1, 0.2, 0.1 + 0.2, -0.0, -0.01, -18.00, -1_000.00,
                 9_999_999_999_999.99, 17_592_186_044_415.99};
         Random random = new Random(SEED);

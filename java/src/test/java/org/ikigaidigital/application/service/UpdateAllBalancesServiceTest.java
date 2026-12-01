@@ -16,7 +16,6 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class UpdateAllBalancesServiceTest {
-
     private static final int CHUNK_SIZE = 3;
 
     private final InMemoryTimeDepositRepository repository = new InMemoryTimeDepositRepository();
@@ -50,7 +49,6 @@ class UpdateAllBalancesServiceTest {
     }
 
     private static final class InMemoryTimeDepositRepository implements TimeDepositRepository {
-
         private final Map<Integer, TimeDeposit> rows = new TreeMap<>();
         private int largestChunkRead;
 
@@ -64,7 +62,6 @@ class UpdateAllBalancesServiceTest {
 
         @Override
         public void lockForBalanceUpdate() {
-            // single-threaded fake: nothing to serialize
         }
 
         @Override
@@ -72,7 +69,6 @@ class UpdateAllBalancesServiceTest {
             List<TimeDeposit> chunk = new ArrayList<>();
             for (TimeDeposit row : rows.values()) {
                 if (row.getId() > afterId && chunk.size() < limit) {
-                    // copies, like rows read from a database
                     chunk.add(new TimeDeposit(row.getId(), row.getPlanType(), row.getBalance(), row.getDays()));
                 }
             }

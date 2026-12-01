@@ -9,9 +9,7 @@ import java.math.BigDecimal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-/** A posting that fails in a later chunk must leave every balance untouched: all or nothing. */
 class BalanceUpdateAtomicityIT extends ApiTestSupport {
-
     private static final int POISONED_ID = 250;
 
     @AfterEach

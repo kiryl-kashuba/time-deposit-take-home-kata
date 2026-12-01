@@ -7,10 +7,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-/** The extension point: a new plan is one policy plus its registration, with no calculator change. */
 class InterestPolicyExtensionTest {
-
-    /** Example plan used only here: 7% a year, only after 60 days. */
     private static final class VipInterestPolicy implements InterestPolicy {
         @Override
         public String planType() {

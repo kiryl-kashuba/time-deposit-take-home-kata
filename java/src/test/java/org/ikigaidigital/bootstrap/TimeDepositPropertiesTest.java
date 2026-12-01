@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class TimeDepositPropertiesTest {
-
     @ParameterizedTest
     @ValueSource(ints = {1, 1_000, 10_000})
     void acceptsChunkSizesThatKeepPagingBounded(int chunkSize) {

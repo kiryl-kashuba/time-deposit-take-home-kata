@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.tuple;
 
 class TimeDepositApiIT extends ApiTestSupport {
-
     private static final OpenApiInteractionValidator CONTRACT =
             OpenApiInteractionValidator.createForSpecificationUrl("openapi/time-deposits.yaml").build();
 
@@ -58,10 +57,6 @@ class TimeDepositApiIT extends ApiTestSupport {
                 .contains("\"balance\":1234567.00", "\"amount\":500.00", "\"balance\":5000.50");
     }
 
-    /**
-     * The GET body is streamed page by page (page size 100 in these tests): it must be one valid JSON
-     * array, in id order, with every withdrawal attached to its own deposit across page boundaries.
-     */
     @ParameterizedTest(name = "{0} deposits")
     @ValueSource(ints = {0, 1, 100, 101, 250})
     void getStreamsOneValidArrayWithEachWithdrawalOnItsOwnDepositAcrossPageBoundaries(int deposits) throws Exception {
@@ -124,7 +119,7 @@ class TimeDepositApiIT extends ApiTestSupport {
         insertDeposit(6, "basic", "9000000000000.00", 31);
         insertDeposit(7, "gold", "9999999999999.99", 100);
         insertDeposit(8, "premium", "9999999999999.99", 30);
-        // just below the 1e13 limit, with interest: 9876543210987.65 * 0.05 / 12 = 41152263379.1152... -> .12
+
         insertDeposit(9, "premium", "9876543210987.65", 100);
 
         updateAllBalances();
@@ -177,11 +172,6 @@ class TimeDepositApiIT extends ApiTestSupport {
         assertThat(storedBalances()).containsExactly(new BigDecimal("1001.66"));
     }
 
-    /**
-     * Every handler the application registers, not just ours, so a new controller anywhere fails this test.
-     * Assumption: the springdoc routes (Swagger UI and its API docs) and Spring Boot's /error page are
-     * documentation and framework plumbing, not business endpoints.
-     */
     @Test
     void theApplicationExposesExactlyTwoEndpoints() {
         assertThat(handlerMapping.getHandlerMethods().entrySet())

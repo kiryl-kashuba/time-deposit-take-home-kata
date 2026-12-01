@@ -32,10 +32,8 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The persistence adapter against a real PostgreSQL with the real Flyway migrations. */
 @Testcontainers
 class PersistenceAdapterIT {
-
     @Container
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
@@ -200,9 +198,7 @@ class PersistenceAdapterIT {
         return jdbc.getJdbcOperations().queryForList("SELECT balance FROM time_deposits ORDER BY id", BigDecimal.class);
     }
 
-    /** Counts prepared statements, to prove batch writes and the absence of N+1 reads. */
     private static final class StatementCountingDataSource extends DelegatingDataSource {
-
         StatementCountingDataSource(javax.sql.DataSource target) {
             super(target);
         }

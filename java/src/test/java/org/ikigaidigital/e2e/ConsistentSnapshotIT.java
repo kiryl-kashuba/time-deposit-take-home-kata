@@ -18,13 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * A posting that commits while GET is between pages must not show up half-applied:
- * GET reads every page from the snapshot taken at its first query.
- */
 @Import(ConsistentSnapshotIT.PostingBetweenPages.class)
 class ConsistentSnapshotIT extends ApiTestSupport {
-
     private static final AtomicReference<Runnable> AFTER_NEXT_PAGE = new AtomicReference<>();
 
     @Test
@@ -42,10 +37,8 @@ class ConsistentSnapshotIT extends ApiTestSupport {
         assertThat(afterPosting).extracting(TimeDepositDto::getBalance).containsOnly(new BigDecimal("1201.00"));
     }
 
-    /** Commits a full posting, on another thread, right after GET has read its first page. */
     @TestConfiguration(proxyBeanMethods = false)
     static class PostingBetweenPages {
-
         @Bean
         static BeanPostProcessor postAfterFirstPage(ObjectProvider<UpdateAllBalancesUseCase> posting) {
             AFTER_NEXT_PAGE.set(() -> CompletableFuture.runAsync(() -> posting.getObject().updateAllBalances()).join());

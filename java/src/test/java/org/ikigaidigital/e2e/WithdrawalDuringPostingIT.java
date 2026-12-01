@@ -26,15 +26,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * A posting run holds row locks on every deposit it has already read until it commits. Inserting a
- * withdrawal takes a FOR KEY SHARE lock on its deposit (foreign key check), which conflicts with
- * FOR UPDATE but not with FOR NO KEY UPDATE. So a run must not block normal banking operations such as
- * recording a withdrawal for a deposit it has already credited.
- */
 @Import(WithdrawalDuringPostingIT.PauseAfterFirstChunk.class)
 class WithdrawalDuringPostingIT extends ApiTestSupport {
-
     private static final AtomicReference<CountDownLatch> FIRST_CHUNK_WRITTEN = new AtomicReference<>();
     private static final AtomicReference<CountDownLatch> RELEASE_POSTING = new AtomicReference<>();
 
@@ -65,7 +58,6 @@ class WithdrawalDuringPostingIT extends ApiTestSupport {
                 .isEqualTo(1L);
     }
 
-    /** Fails with "lock timeout" (SQL state 55P03) instead of waiting for the whole run, if the row is blocked. */
     private void insertWithdrawalWithLockTimeout(int depositId) throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
@@ -82,10 +74,8 @@ class WithdrawalDuringPostingIT extends ApiTestSupport {
         }
     }
 
-    /** Pauses the posting, inside its transaction, right after the first chunk has been written. */
     @TestConfiguration(proxyBeanMethods = false)
     static class PauseAfterFirstChunk {
-
         @Bean
         static BeanPostProcessor pausePostingAfterFirstChunk() {
             return new BeanPostProcessor() {
