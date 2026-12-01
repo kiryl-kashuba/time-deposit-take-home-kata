@@ -17,4 +17,4 @@ Spring Boot 3.5 / Java 17: two endpoints, PostgreSQL + Flyway, contract-first Op
 ## Design and scalability
 - New plan = one `InterestPolicy` class + one line in `DefaultInterestPolicies`; the 30-day rule is one decorator.
 - POST: one transaction, advisory lock, keyset chunks of 1,000, JDBC batch updates (1M deposits in ~30 s, 53 MB heap); GET streams the array, 2 queries per page.
-- More detail: `docs/ANALYSIS.md`, `docs/AI_ASSISTED_DEVELOPMENT.md`.
+- Details (all shells, tests, decisions, full assumptions, limitations): [`docs/DESIGN.md`](../docs/DESIGN.md); also [`docs/ANALYSIS.md`](../docs/ANALYSIS.md), [`docs/AI_ASSISTED_DEVELOPMENT.md`](../docs/AI_ASSISTED_DEVELOPMENT.md).

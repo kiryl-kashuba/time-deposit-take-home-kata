@@ -50,7 +50,7 @@ touched file in full. Read `CLAUDE.md` first: its rules are the acceptance crite
 5. Dead code and hygiene
    - Unused classes, methods, imports, parameters; TODOs; commented-out code.
    - Comments that restate code instead of justifying a decision.
-   - Assumptions present in code comments but missing from the README Assumptions list.
+   - Assumptions made in code but missing from the Assumptions list in `docs/DESIGN.md`.
 
 ## Output format
 

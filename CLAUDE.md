@@ -54,7 +54,8 @@ this file is the distilled, always-loaded rule set.
 ## Workflow
 - Build and test: `cd java && ./mvnw clean verify` (needs Docker for Testcontainers).
 - Small atomic Conventional Commits; every commit compiles with tests green.
-- Comments only where they justify an assumption or a decision.
-- Every assumption: code comment where relevant AND the Assumptions list in `java/README.md`.
+- Comments only where a non-obvious decision would otherwise be lost.
+- Code comments are kept to a handful of essential lines (the author's choice); every assumption is in the
+  Assumptions list of `docs/DESIGN.md` and summarised in `java/README.md`.
 - Do not add endpoints, features or abstractions that were not asked for.
 - Before finishing a change, run the `code-reviewer` subagent over the diff.

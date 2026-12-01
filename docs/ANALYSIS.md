@@ -74,7 +74,7 @@ Observations that matter for "behaviour unchanged":
 1. The code is the specification of interest rules where it is more precise than the README.
 2. The legacy floating-point arithmetic and rounding are the **booked** behaviour. They are
    reproduced exactly, not corrected. Correcting them is a business decision (see the
-   migration path in `java/README.md`).
+   migration path in `docs/DESIGN.md`).
 3. One call of the update endpoint is one interest run: every deposit is credited one
    month of interest. Calling it twice credits twice. Idempotency per accrual period is a
    documented follow-up, not part of this solution.

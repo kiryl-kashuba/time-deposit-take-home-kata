@@ -96,7 +96,7 @@ AI output was not trusted on its own word. Evidence, not claims:
 - **Load test.** 1,000,000 deposits and 2,000,000 withdrawals, `-Xmx256m`: the posting finished in ~26 s
   with a 52 MB heap peak; GET-all first failed with `OutOfMemoryError`, was changed to stream page by
   page, and then returned 180 MB of JSON in ~6 s with a 61 MB peak. Query counts came from
-  `pg_stat_statements` (see `java/README.md`, Scalability).
+  `pg_stat_statements` (see `docs/DESIGN.md`, Scalability).
 - **Manual run.** The service was started exactly as `java/README.md` says (compose, `local` profile);
   Swagger UI was opened in a headless browser, showed exactly two operations, and both were executed
   from it (200, 204); the curl examples were run; every sample balance was recomputed by hand.
