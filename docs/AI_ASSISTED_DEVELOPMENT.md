@@ -80,7 +80,7 @@ AI output was not trusted on its own word. Evidence, not claims:
 - **Hand-made mutation checks.** Each safety test was run against a deliberately broken implementation
   and had to fail:
   - rounding "fixed" to `BigDecimal.valueOf` → golden master fails (18.01 becomes 18.02);
-  - advisory lock and `FOR UPDATE` both removed → concurrency test fails for 2 and 5 callers (either one
+  - advisory lock and the row locks both removed → concurrency test fails for 2 and 5 callers (either one
     alone still serializes runs);
   - `@Transactional` removed from the posting → atomicity test fails;
   - `REPEATABLE READ` removed from GET → snapshot test fails;

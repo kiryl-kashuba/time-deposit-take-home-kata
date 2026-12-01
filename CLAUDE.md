@@ -28,7 +28,8 @@ this file is the distilled, always-loaded rule set.
   basic 1%; student 3% only while `days < 366`; premium 5% only when `days > 45`;
   unknown plan type (case-sensitive) earns nothing. Monthly = annual rate / 12.
 - Update-all is a posting: one transaction plus `pg_advisory_xact_lock`, chunks read with
-  `FOR UPDATE`, so it is atomic and concurrent runs serialize. Calling it twice credits twice
+  `FOR NO KEY UPDATE` (never `FOR UPDATE`: it blocks withdrawal inserts through the FK check),
+  so it is atomic and concurrent runs serialize. Calling it twice credits twice
   (documented assumption).
 - |balance| < 1e13 (migration `V2`): below 2^44 the double domain posts exact cents; never raise it.
 

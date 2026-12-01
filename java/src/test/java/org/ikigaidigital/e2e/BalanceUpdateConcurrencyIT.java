@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * N simultaneous postings must equal N sequential postings: no lost updates, no interleaving.
- * Without serialization (the advisory lock and the FOR UPDATE row locks both removed) a later run
+ * Without serialization (the advisory lock and the FOR NO KEY UPDATE row locks both removed) a later run
  * reads balances before an earlier one commits and overwrites them, so months of interest are lost.
  */
 class BalanceUpdateConcurrencyIT extends ApiTestSupport {

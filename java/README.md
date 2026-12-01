@@ -151,11 +151,12 @@ report at `target/site/jacoco/index.html`). Docker must be running.
 | `TimeDepositApiIT` | Whole app over HTTP: responses validated against the OpenAPI contract, exact JSON shape, two fraction digits on the wire, update-then-get values, money exact to the cent through posting, database and JSON (0.10, 1.37, 1234567.89, 9999999999999.99, ...), the schema rejects a balance outside the exact range, and a posting that would leave it in a later chunk is rolled back as a whole, two POSTs credit twice, the complete list of registered handlers (exactly two endpoints), Swagger UI shows the contract. |
 | `BalanceUpdateConcurrencyIT` | 2 and 5 simultaneous POSTs give exactly the same balances as the same number of sequential POSTs. |
 | `BalanceUpdateAtomicityIT` | A failure in the third chunk leaves every balance unchanged. |
+| `WithdrawalDuringPostingIT` | While a posting run is paused after its first chunk, a withdrawal for an already locked deposit is recorded within a 2 s `lock_timeout` (it timed out with `FOR UPDATE`). |
 | `ConsistentSnapshotIT` | A posting committed between two GET pages is not visible in that GET. |
 | `ArchitectureTest` | Dependencies point inward (see below). |
 
 Every safety test was checked to fail when the guarantee it protects is removed: rounding
-"fixed" to `BigDecimal.valueOf`, advisory lock and `FOR UPDATE` both removed (either one alone still
+"fixed" to `BigDecimal.valueOf`, advisory lock and row locks both removed (either one alone still
 serializes runs, see Design decisions), `@Transactional` removed,
 `REPEATABLE READ` removed, migration `V2` removed, a Spring annotation added to the domain. PIT
 mutation testing on the domain (run once, not part of the build) killed 26 of 26 mutants.
@@ -252,7 +253,7 @@ because the double sum is not always a whole cent (6.02 + 0.01 = 6.0299999999999
 transaction (atomic: all deposits or none) and first takes `pg_advisory_xact_lock`. A second run
 waits, then reads the committed results of the first, so concurrent runs equal sequential runs.
 Alternatives considered: `SERIALIZABLE` (correct, but forces retry logic for a long transaction),
-`LOCK TABLE` (also blocks unrelated writers), row locks only. Chunk reads do use `FOR UPDATE` (those
+`LOCK TABLE` (also blocks unrelated writers), row locks only. Chunk reads do use `FOR NO KEY UPDATE` (those
 rows are updated in the same transaction anyway, and it prevents overwriting any other writer of a
 balance), and verification showed that these row locks alone already serialize two runs today: both
 walk the ids in the same order, so the second blocks on the first chunk until the first commits. That
@@ -260,7 +261,10 @@ is a side effect of traversal order, though. The advisory lock states the rule e
 working if chunks are ever processed in another order or in parallel, and stops the second run before
 it reads anything; PostgreSQL releases it on commit or rollback. Lock order is always advisory lock,
 then rows by ascending id, so runs cannot deadlock. The concurrency test fails only when both are
-removed.
+removed. The row lock mode matters for normal banking traffic: `FOR UPDATE` would also conflict with the
+`FOR KEY SHARE` lock that inserting a withdrawal takes on its deposit (foreign-key check), so every new
+withdrawal for an already processed deposit would wait for the whole run. `FOR NO KEY UPDATE` protects
+the balance just as well and lets withdrawals through (`WithdrawalDuringPostingIT`).
 
 **Consistent, streamed reads.** `GET` runs in a read-only `REPEATABLE READ` transaction, so all its
 pages see one snapshot: a posting is visible completely or not at all. The JSON array is written to the
@@ -351,7 +355,7 @@ Each one also appears as a comment where it matters in the code.
 
   | Call | Result | Time | Peak heap | Statements |
   |---|---|---|---|---|
-  | `POST /time-deposits/balance-updates` | 204 | ~26 s | 52 MB | 1 advisory lock, 1,001 keyset `SELECT ... FOR UPDATE`, 1,000,000 `UPDATE`s sent in 1,000 JDBC batches |
+  | `POST /time-deposits/balance-updates` | 204 | ~26 s | 52 MB | 1 advisory lock, 1,001 keyset `SELECT ... FOR UPDATE` (measured before the switch to `FOR NO KEY UPDATE`), 1,000,000 `UPDATE`s sent in 1,000 JDBC batches |
   | `GET /time-deposits` (180 MB of JSON) | 200 | ~6 s, first byte after 75 ms | 61 MB | 1,001 deposit pages + 1,000 withdrawal queries |
 
   Before streaming, the same GET failed with `OutOfMemoryError` (HTTP 500) because the whole

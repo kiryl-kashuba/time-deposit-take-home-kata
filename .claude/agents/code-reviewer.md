@@ -22,7 +22,8 @@ touched file in full. Read `CLAUDE.md` first: its rules are the acceptance crite
    - `BigDecimal`/`DECIMAL(19,2)` at every boundary; no `float`/`double` in schema or JSON.
      Conversions use scale 2 and `HALF_UP` with a comment saying why.
    - Update-all is atomic (single transaction) and serialized (`pg_advisory_xact_lock`
-     taken inside that transaction, before the first read; chunks read `FOR UPDATE`). No lost updates.
+     taken inside that transaction, before the first read; chunks read `FOR NO KEY UPDATE`, never `FOR UPDATE`, which would block withdrawal inserts
+     through the foreign-key check). No lost updates.
    - Balances stay below 1e13 (migration `V2`), the range in which the double domain posts exact cents.
    - GET reads one consistent snapshot (no mix of pre- and post-posting balances).
 
