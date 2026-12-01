@@ -5,6 +5,9 @@ The prompt for the independent verification pass, saved for reproducibility. The
 correspondence (sources B–D, summarised instead) were left out, and the local output folder of the
 deliverables is replaced by `[local folder]`.
 
+Note: the prompt assumed that the integration tests had probably never run. The verification showed that
+assumption was wrong: all integration tests had run against PostgreSQL in Testcontainers.
+
 ---
 
 # Mission
