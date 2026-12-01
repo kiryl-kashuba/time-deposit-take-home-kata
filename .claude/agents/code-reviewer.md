@@ -20,7 +20,7 @@ touched file in full. Read `CLAUDE.md` first: its rules are the acceptance crite
    - Rules: `days <= 30` no interest; basic 1%; student only `days < 366`;
      premium only `days > 45`; unknown plan (case-sensitive) unchanged.
    - `BigDecimal`/`DECIMAL(19,2)` at every boundary; no `float`/`double` in schema or JSON.
-     Conversions use scale 2 and `HALF_UP` with a comment saying why.
+     Conversions use scale 2 and `HALF_UP`, with the reason documented in `docs/DESIGN.md`.
    - Update-all is atomic (single transaction) and serialized (`pg_advisory_xact_lock`
      taken inside that transaction, before the first read; chunks read `FOR NO KEY UPDATE`, never `FOR UPDATE`, which would block withdrawal inserts
      through the foreign-key check). No lost updates.

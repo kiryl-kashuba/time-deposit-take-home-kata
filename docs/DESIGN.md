@@ -57,7 +57,8 @@ All commands run from the `java/` directory.
 
 Without the `local` profile the schema is created empty. Connection settings can be overridden
 with `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. The chunk size is `time-deposits.chunk-size`
-(default 1000, allowed 1..10,000).
+(default 1000, allowed 1..10,000; the upper bound keeps the withdrawals `IN` list of a GET page far
+below PostgreSQL's 32,767 bind parameters).
 
 ## Trigger the endpoints from Swagger UI
 
@@ -144,7 +145,7 @@ report at `target/site/jacoco/index.html`). Docker must be running.
 
 | Test | What it proves |
 |---|---|
-| `TimeDepositCalculatorTest` | Characterization of the booked behaviour: days 29/30/31, 44/45/46, 364/365/366 for each plan, unknown and case-mismatched plans, zero balance, HALF_UP on the exact binary value (18.00 basic books 0.01, not 0.02), non-cent double sums, in-place mutation. Written before the refactoring. |
+| `TimeDepositCalculatorTest` | Characterization of the booked behaviour: days 29/30/31 for every plan plus each plan's own boundary (premium 44/45/46, student 364/365/366), unknown and case-mismatched plans, zero balance, HALF_UP on the exact binary value (18.00 basic books 0.01, not 0.02), non-cent double sums, in-place mutation. Written before the refactoring. |
 | `TimeDepositCalculatorGoldenMasterTest` | Production calculator vs `LegacyTimeDepositCalculator` (verbatim copy of the original, test-only oracle): all plans plus unknown ones, days 0..800, fixed and seeded balances, three consecutive runs, and every cent from 0.00 to 2,000.00. Exact bit equality. |
 | `InterestPolicyExtensionTest` | A new plan is one class plus one registration; duplicate plan types are rejected. |
 | `UpdateAllBalancesServiceTest`, `GetAllTimeDepositsServiceTest` | Chunking and paging logic with in-memory fakes of the ports; GET hands over each page before it reads the next. |
@@ -217,7 +218,7 @@ Enforced by `ArchitectureTest`:
   cannot move without a breaking change, so the policies live next to them). JDK only.
 - **Application** depends only on the domain, the JDK and `@Transactional`.
   The use case owns the unit of work, so transaction demarcation is an application concern.
-- **Adapters** never depend on each other or on services, only on ports.
+- **Adapters** never depend on each other or on services; they use the ports, the read model and the domain types.
 - **Bootstrap** wires everything; nothing depends on it.
 
 ## Design decisions
@@ -407,8 +408,9 @@ by the `local` profile. Base migrations never contain data.
   set `idle_in_transaction_session_timeout`. The real fix is cursor pagination in the contract
   (`?after=<id>&limit=`), which keeps every response and transaction short; it changes the contract, so
   it was not made here.
-- **The 1e13 balance limit.** It is part of `V1`; if you ran a version that still had it in a separate
-  `V2` migration, remove the local database first (`docker compose down -v`), because `V1` changed.
+- **The 1e13 balance limit.** It is part of `V1`. `V1` was edited during development (nothing is
+  deployed), so a local database created by any earlier version fails Flyway's checksum validation:
+  remove it first with `docker compose down -v`.
   Once a single deposit would cross the limit, every monthly posting fails as a
   whole until someone intervenes; alert on balances approaching it. The lasting fix is the decimal domain
   described above.

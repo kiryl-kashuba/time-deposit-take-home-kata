@@ -21,7 +21,7 @@ this file is the distilled, always-loaded rule set.
 - Money is `BigDecimal` at persistence and API boundaries; DB columns are `DECIMAL(19,2)`.
   Never `float`/`double` in the schema or JSON mapping.
 - The legacy domain uses `Double` and stays that way. Convert at the adapter boundary
-  with scale 2 and `RoundingMode.HALF_UP`, with a short comment explaining why.
+  with scale 2 and `RoundingMode.HALF_UP`; the reason is documented in `docs/DESIGN.md` (Money).
 - Legacy arithmetic (`double` maths, then `new BigDecimal(interest).setScale(2, HALF_UP)`)
   is the booked behaviour. Do not "fix" it; document the migration path instead.
 - Interest rules (from code, which wins over README text): no interest while `days <= 30`;

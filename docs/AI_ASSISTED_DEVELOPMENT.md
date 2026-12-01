@@ -10,7 +10,9 @@
 - **Verification session.** An independent verification pass, driven by a second prompt, was meant to
   run locally on Windows. The local machine was not reachable from the session, so it ran in the same
   kind of cloud container, from a fresh clone of the pushed repository. Windows-specific instructions
-  (`mvnw.cmd`, PowerShell and cmd quoting) were checked by reading, not by running them on Windows.
+  (`mvnw.cmd`, PowerShell and cmd quoting) were checked by reading. Later, GitHub Actions CI
+  (`.github/workflows/build.yml`) built the project and ran all unit tests with `mvnw.cmd` on a Windows
+  runner; the integration tests run on Linux, because Windows runners have no Linux containers.
 - No other code generators were used. OpenAPI Generator produces the API interface and DTOs at build
   time from the contract; that is ordinary tooling, not AI.
 
@@ -93,8 +95,8 @@ AI output was not trusted on its own word. Evidence, not claims:
   validated against `time-deposits.yaml`.
 - **Every commit green.** Each commit of the build history was checked out on its own and passed
   `mvn test`.
-- **Load test.** 1,000,000 deposits and 2,000,000 withdrawals, `-Xmx256m`: the posting finished in ~26 s
-  with a 52 MB heap peak; GET-all first failed with `OutOfMemoryError`, was changed to stream page by
+- **Load test.** 1,000,000 deposits and 2,000,000 withdrawals, `-Xmx256m`: the posting finished in 26–32 s
+  with a ~53 MB heap peak; GET-all first failed with `OutOfMemoryError`, was changed to stream page by
   page, and then returned 180 MB of JSON in ~6 s with a 61 MB peak. Query counts came from
   `pg_stat_statements` (see `docs/DESIGN.md`, Scalability).
 - **Manual run.** The service was started exactly as `java/README.md` says (compose, `local` profile);
