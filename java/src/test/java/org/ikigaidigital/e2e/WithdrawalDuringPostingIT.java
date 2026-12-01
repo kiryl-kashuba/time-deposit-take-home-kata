@@ -46,15 +46,17 @@ class WithdrawalDuringPostingIT extends ApiTestSupport {
         for (int id = 1; id <= 150; id++) {
             insertDeposit(id, "basic", "1200.00", 31);
         }
-        FIRST_CHUNK_WRITTEN.set(new CountDownLatch(1));
-        RELEASE_POSTING.set(new CountDownLatch(1));
+        CountDownLatch firstChunkWritten = new CountDownLatch(1);
+        CountDownLatch releasePosting = new CountDownLatch(1);
+        FIRST_CHUNK_WRITTEN.set(firstChunkWritten);
+        RELEASE_POSTING.set(releasePosting);
         CompletableFuture<ResponseEntity<Void>> posting = CompletableFuture.supplyAsync(this::updateAllBalances);
         try {
-            assertThat(FIRST_CHUNK_WRITTEN.get().await(30, TimeUnit.SECONDS)).as("posting paused after chunk 1").isTrue();
+            assertThat(firstChunkWritten.await(30, TimeUnit.SECONDS)).as("posting paused after chunk 1").isTrue();
 
             insertWithdrawalWithLockTimeout(50);
         } finally {
-            RELEASE_POSTING.get().countDown();
+            releasePosting.countDown();
         }
 
         assertThat(posting.get(60, TimeUnit.SECONDS).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);

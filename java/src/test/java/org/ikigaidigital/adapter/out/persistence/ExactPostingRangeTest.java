@@ -16,10 +16,10 @@ import java.util.Random;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Evidence for the schema limit |balance| < 1e13 (migration V1): within it, a posting computed by the
+ * Evidence for the schema limit |balance| < 1e13 (migration V1): below 2^44 a posting computed by the
  * legacy double arithmetic and stored by {@link Money} is exactly "balance + booked interest" in decimal.
- * Above 2^44 that stops being true, because the errors of the double balance, the double interest and
- * their double sum can add up to more than half a cent.
+ * From 2^44 on that stops being true, because the errors of the double balance, the double interest,
+ * their double sum and the final decimal conversion can add up to more than half a cent.
  */
 class ExactPostingRangeTest {
 
@@ -29,13 +29,13 @@ class ExactPostingRangeTest {
     private static final int SAMPLES = 300_000;
 
     @Test
-    void belowTheSchemaLimitEveryPostingIsStoredAsExactlyBalancePlusBookedInterest() {
-        assertThat(postingsStoredACentOff(0, 1e13, 2024)).isZero();
+    void belowTwoToTheFortyFourthEveryPostingIsStoredAsExactlyBalancePlusBookedInterest() {
+        assertThat(postingsStoredACentOff(0, Math.pow(2, 44), 2024)).isZero();
     }
 
     @Test
-    void aboveTwoToTheFortyFifthSomePostingsWouldBeStoredACentOffWhichIsWhyTheLimitExists() {
-        assertThat(postingsStoredACentOff(Math.pow(2, 45), Math.pow(2, 46), 2024)).isPositive();
+    void justAboveTwoToTheFortyFourthSomePostingsWouldBeStoredACentOffWhichIsWhyTheLimitExists() {
+        assertThat(postingsStoredACentOff(Math.pow(2, 44), Math.pow(2, 45), 2024)).isPositive();
     }
 
     private static int postingsStoredACentOff(double from, double to, long seed) {
