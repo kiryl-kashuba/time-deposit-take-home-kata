@@ -426,6 +426,11 @@ Each one also appears as a comment where it matters in the code.
   Once a single deposit would cross the limit, every monthly posting fails as a
   whole until someone intervenes; alert on balances approaching it. The lasting fix is the decimal domain
   described above.
+- **Dependencies.** An OSV scan (Dec 2026) found HIGH and CRITICAL advisories in versions managed by
+  Spring Boot 3.5.16; Tomcat, Jackson, the PostgreSQL driver, commons-lang3 and the Log4j API are pinned
+  to patched versions in `pom.xml`. Two CRITICAL advisories in `spring-webmvc` 6.2.19 (SSE fragment
+  rendering, `XsltView`) are fixed only in Spring Framework 7; this service uses neither feature. Next
+  step: move to Spring Boot 4 and drop the overrides.
 - **`days` is static.** A real system would derive it from an opening date and a value date.
 - Not in scope: authentication, input validation, observability (metrics on run duration and row
   counts), and a scheduler for the monthly run.
