@@ -335,9 +335,10 @@ Each one also appears as a comment where it matters in the code.
    financial posting.
 10. **Money has two fraction digits** (`DECIMAL(19,2)`); stored balances are rounded HALF_UP to cents.
 11. **|balance| stays below 10¹³ (10 trillion).** The legacy `double` arithmetic posts exact cents
-    only below 2⁴⁴ ≈ 1.76 × 10¹³: there the double steps are at most 2⁻⁹, so the combined error stays
-    under 0.003, below half a cent (`ExactPostingRangeTest`; measured 0 of 3 million random postings
-    off below 2⁴⁴, 15% off in [2⁴⁵, 2⁴⁶)). A `CHECK` in the schema rejects larger balances, so a posting
+    only below 2⁴⁴ ≈ 1.76 × 10¹³: there the double steps are at most 2⁻⁹, so the four rounding errors
+    (balance, interest, sum, decimal conversion) stay under 0.004, below half a cent
+    (`ExactPostingRangeTest` samples both sides of 2⁴⁴; separately measured: 0 of 3 million random
+    postings off below 2⁴⁴, ~0.02% in [2⁴⁴, 2⁴⁵), 15% in [2⁴⁵, 2⁴⁶)). A `CHECK` in the schema rejects larger balances, so a posting
     that would cross the limit fails and rolls back as a whole instead of storing a wrong cent.
 12. **GET returns one JSON array** of all deposits, as the README schema implies (no pagination).
     It is streamed page by page, so memory does not grow with the portfolio.
@@ -381,7 +382,8 @@ Each one also appears as a comment where it matters in the code.
   - every processed deposit stays row-locked until the end (locks live in the row headers, so memory is
     not the issue). Withdrawals are not blocked (`FOR NO KEY UPDATE`), but any other balance writer
     waits for the whole run;
-  - ~250 MB of WAL per million deposits, shipped to replicas as one burst at commit;
+  - ~250 MB of WAL per million deposits, written during the run (streaming replicas receive it as it is
+    written; logical-decoding consumers such as CDC tools receive the whole transaction only at commit);
   - the open transaction holds back vacuum for the whole database while it runs, and leaves a million
     dead row versions per million deposits to clean afterwards;
   - the POST is synchronous: ~30 s per million deposits, so at tens of millions it outlives typical HTTP
@@ -419,7 +421,9 @@ Each one also appears as a comment where it matters in the code.
   set `idle_in_transaction_session_timeout`. The real fix is cursor pagination in the contract
   (`?after=<id>&limit=`), which keeps every response and transaction short; it changes the contract, so
   it was not made here.
-- **The 1e13 balance limit.** Once a single deposit would cross it, every monthly posting fails as a
+- **The 1e13 balance limit.** It is part of `V1`; if you ran a version that still had it in a separate
+  `V2` migration, remove the local database first (`docker compose down -v`), because `V1` changed.
+  Once a single deposit would cross the limit, every monthly posting fails as a
   whole until someone intervenes; alert on balances approaching it. The lasting fix is the decimal domain
   described above.
 - **`days` is static.** A real system would derive it from an opening date and a value date.

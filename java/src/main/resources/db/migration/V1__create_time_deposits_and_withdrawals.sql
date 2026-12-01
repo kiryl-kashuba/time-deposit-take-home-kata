@@ -10,9 +10,10 @@ CREATE TABLE time_deposits
     balance   DECIMAL(19, 2) NOT NULL,
     -- The legacy domain computes in double. Below 2^44 (~1.76e13) the stored balance is always the exact
     -- decimal "balance + booked interest": the double steps there are at most 2^-9, so the errors of the
-    -- balance, the interest and their sum stay under 0.003, below half a cent (ExactPostingRangeTest).
-    -- Above it a posting can be stored a cent off. 1e13 keeps a margin; a posting that would cross it
-    -- fails and rolls back as a whole instead of storing a wrong cent.
+    -- balance, the interest, their sum and the final decimal conversion (each at most half a step) stay
+    -- under 0.004, below half a cent (ExactPostingRangeTest). From 2^44 on a posting can be stored a cent
+    -- off. 1e13 keeps a margin, so even balance + interest stays below 2^44; a posting that would cross
+    -- the limit fails and rolls back as a whole instead of storing a wrong cent.
     CONSTRAINT time_deposits_balance_exact_in_double CHECK (abs(balance) < 10000000000000)
 );
 
