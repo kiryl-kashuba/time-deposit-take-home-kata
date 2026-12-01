@@ -115,15 +115,16 @@ curl.exe -s http://localhost:8080/time-deposits
 curl.exe -i -X POST http://localhost:8080/time-deposits/balance-updates
 ```
 
-or use the PowerShell cmdlets (note that `Invoke-RestMethod` parses the JSON into numbers and drops
-trailing zeros when it prints them):
+or use the PowerShell cmdlets (`Invoke-RestMethod` parses the JSON into numbers and drops trailing zeros
+when it prints them; `-UseBasicParsing` keeps Windows PowerShell 5.1 from needing Internet Explorer's
+engine and is harmless in PowerShell 7):
 
 ```powershell
 Invoke-RestMethod http://localhost:8080/time-deposits
 ```
 
 ```powershell
-Invoke-WebRequest -Method Post http://localhost:8080/time-deposits/balance-updates
+Invoke-WebRequest -UseBasicParsing -Method Post http://localhost:8080/time-deposits/balance-updates
 ```
 
 Response shape of `GET /time-deposits`:
