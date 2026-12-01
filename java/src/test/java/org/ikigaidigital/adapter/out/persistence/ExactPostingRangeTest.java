@@ -1,5 +1,9 @@
 package org.ikigaidigital.adapter.out.persistence;
 
+import org.ikigaidigital.BasicInterestPolicy;
+import org.ikigaidigital.InterestPolicy;
+import org.ikigaidigital.PremiumInterestPolicy;
+import org.ikigaidigital.StudentInterestPolicy;
 import org.ikigaidigital.TimeDeposit;
 import org.ikigaidigital.TimeDepositCalculator;
 import org.junit.jupiter.api.Test;
@@ -19,8 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ExactPostingRangeTest {
 
-    private static final String[] PLANS = {"basic", "student", "premium"};
-    private static final double[] ANNUAL_RATES = {0.01, 0.03, 0.05};
+    // the plans' own policies, so this test does not repeat (and silently pin) their rates
+    private static final List<InterestPolicy> POLICIES =
+            List.of(new BasicInterestPolicy(), new StudentInterestPolicy(), new PremiumInterestPolicy());
     private static final int SAMPLES = 300_000;
 
     @Test
@@ -39,14 +44,13 @@ class ExactPostingRangeTest {
         int wrong = 0;
         for (int i = 0; i < SAMPLES; i++) {
             BigDecimal balance = BigDecimal.valueOf((long) ((from + random.nextDouble() * (to - from)) * 100), 2);
-            int plan = i % PLANS.length;
-            TimeDeposit deposit = new TimeDeposit(i, PLANS[plan], Money.toDouble(balance), 100);
+            InterestPolicy policy = POLICIES.get(i % POLICIES.size());
+            TimeDeposit deposit = new TimeDeposit(i, policy.planType(), Money.toDouble(balance), 100);
+            // the booked interest, rounded exactly as the calculator rounds it
+            BigDecimal bookedInterest = new BigDecimal(policy.monthlyInterest(deposit)).setScale(2, RoundingMode.HALF_UP);
 
             calculator.updateBalance(List.of(deposit));
 
-            // the booked interest, exactly as the legacy calculator rounds it
-            BigDecimal bookedInterest = new BigDecimal(balance.doubleValue() * ANNUAL_RATES[plan] / 12)
-                    .setScale(2, RoundingMode.HALF_UP);
             if (Money.toDecimal(deposit.getBalance()).compareTo(balance.add(bookedInterest)) != 0) {
                 wrong++;
             }
