@@ -11,7 +11,6 @@ public final class DefaultInterestPolicies {
                         new BasicInterestPolicy(),
                         new StudentInterestPolicy(),
                         new PremiumInterestPolicy())
-
                 .map(MinimumTermInterestPolicy::new)
                 .toList());
     }

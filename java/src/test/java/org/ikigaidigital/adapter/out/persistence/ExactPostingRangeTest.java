@@ -38,7 +38,6 @@ class ExactPostingRangeTest {
             BigDecimal balance = BigDecimal.valueOf((long) ((from + random.nextDouble() * (to - from)) * 100), 2);
             InterestPolicy policy = POLICIES.get(i % POLICIES.size());
             TimeDeposit deposit = new TimeDeposit(i, policy.planType(), Money.toDouble(balance), 100);
-
             BigDecimal bookedInterest = new BigDecimal(policy.monthlyInterest(deposit)).setScale(2, RoundingMode.HALF_UP);
 
             calculator.updateBalance(List.of(deposit));

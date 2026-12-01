@@ -119,7 +119,6 @@ class TimeDepositApiIT extends ApiTestSupport {
         insertDeposit(6, "basic", "9000000000000.00", 31);
         insertDeposit(7, "gold", "9999999999999.99", 100);
         insertDeposit(8, "premium", "9999999999999.99", 30);
-
         insertDeposit(9, "premium", "9876543210987.65", 100);
 
         updateAllBalances();
